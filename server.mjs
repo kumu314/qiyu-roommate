@@ -48,7 +48,17 @@ function leave(s,p){
     c.members=c.members.filter(id=>id!==p.id);c.grants=c.grants.filter(id=>id!==p.id)
   }
  }
- p.room=null
+ p.room=null;p.bed=null
+}
+/* 床位归属纯函数：显式 p.bed（1..cap 的整数、同房间不重复）优先，其余按 r.ids 顺序补最小空床。
+   老数据/种子无 bed 字段时退化为按入房顺序占床，行为与选床位前完全一致，不写回 state。 */
+export function bedOf(s,r){
+ const cap=Math.max(1,Number(r.cap)||1),ids=Array.isArray(r.ids)?r.ids:[]
+ const out=new Map(),used=new Set()
+ for(const id of ids){const b=Number(s.people[id]?.bed);if(Number.isInteger(b)&&b>=1&&b<=cap&&!used.has(b)){out.set(id,b);used.add(b)}}
+ let next=1
+ for(const id of ids){if(out.has(id))continue;while(used.has(next)&&next<=cap)next++;out.set(id,next);used.add(next)}
+ return out
 }
 function canChat(s,p,c){
  return c.applicant===p.id||c.members.includes(p.id)&&p.room===c.room
@@ -103,6 +113,14 @@ function apply(s,p,a,d){
   case 'join':
     assert(d.agree===true,'请先确认入住说明')
     join(s,p,d.id);break
+  case 'bed':{
+    assert(p.room,'请先选定寝室再选床位')
+    const room=s.rooms[p.room],cap=Math.max(1,Number(room.cap)||1),bed=Number(d.bed)
+    assert(Number.isInteger(bed)&&bed>=1&&bed<=cap,'床位号不合法')
+    const taken=bedOf(s,room)
+    for(const [id,no] of taken)if(id!==p.id&&no===bed)fail('这张床已被室友选中')
+    p.bed=bed;break
+  }
   case 'chat':{
     const applicant=d.person?s.people[d.person]:p
     assert(r&&r.ids.length&&r.ids.length<r.cap&&applicant&&applicant.building===r.building&&applicant.sex===r.sex&&applicant.room!==r.id,'暂不能发起协商')
@@ -159,8 +177,14 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   const visible=self||chats.some(c=>c.applicant===p.id&&c.room===r.id&&c.grants.length&&r.ids.every(id=>c.members.some(m=>m.id===id)))
   const g=roomPeople(s,r)
   const result=visible?summary(g):null
+  const bedMap=bedOf(s,r)
+  const beds=Array.from({length:Math.max(1,Number(r.cap)||1)},(_,i)=>{
+   const n=i+1,id=[...bedMap].find(([,no])=>no===n)?.[0]||null
+   return {n,taken:!!id,self:id===p.id,name:id&&visible?short(s.people[id]).name:null}
+  })
   return {id:r.id,floor:r.floor,no:r.no,building:r.building,cap:r.cap,used:g.length,
-   why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],result}
+   why:self?'':check(p,r,g),self,visible,beds,pickBed:self&&!s.closed,
+   occupants:visible?g.map(q=>card(q,p)):[],result}
  })
  const activities=activityData(s,p)
  const social=socialView(s,p,{tab:'all'})

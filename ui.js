@@ -813,7 +813,8 @@ document.addEventListener('click',event=>{
   case 'draftFile':return run('draftMove',{chat},()=>moveDraft(s.chats.find(c=>c.id===chat)))
   case 'moveIn':return run('moveIn',{chat},()=>toast('换寝完成，已搬入目标寝室'))
   case 'skin':return run('pet',{n:+v},()=>toast('小栖换了新装'))
-  case 'choose':ask('确认选择 '+r.no+' 寝室？','<b>自选房间 ≠ 自选室友</b><br>每人独立占一张床，按提交成功顺序选房。聊天不锁床，也无需其他成员审批。未满床位在截止后由系统补齐。'+(p.room?'<br>本次成功后释放原床位。':''),'确认选房',()=>run('join',{id:v,agree:true},()=>{lobby(v);toast('已选定 '+r.no+' 寝室')}));return
+  case 'choose':ask('确认选择 '+r.no+' 寝室？','<b>自选房间 ≠ 自选室友</b><br>每人独立占一张床，按提交成功顺序选房。聊天不锁床，也无需其他成员审批。未满床位在截止后由系统补齐。'+(p.room?'<br>本次成功后释放原床位。':''),'确认选房',()=>run('join',{id:v,agree:true},()=>{lobby(v);toast('已选定 '+r.no+' 寝室，可在房型图点空床选床位')}));return
+  case 'pickBed':return run('bed',{bed:+v},()=>toast('已选第 '+v+' 床（床位号仅本机演示）'))
   case 'mode':ask(v==='B'?'加入系统托管？':'改为自主选房？',v==='B'?(p.room?'当前床位将被释放。':'')+'截止时系统将按你的偏好分配床位与室友。':'截止前可以自行选房。截止时仍无床位将自动参加系统分配。','确认',()=>run('mode',{mode:v},()=>{lobby();toast('已更新选房方式')}));return
   case 'list':return run('list',{on:!p.listed},()=>toast(p.listed?'名片已撤下':'名片已发布'))
   case 'talk':case 'invite':case 'access':return run('chat',{id:a==='invite'?p.room:v,person:a==='invite'?v:null,ask:a==='access'},j=>{tab='chats';chat=j.open})
