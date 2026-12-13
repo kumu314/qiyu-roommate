@@ -255,7 +255,7 @@ let question='',scope='全校',game='篮球',time='不限时段'
    结果单独存放，不走 applyData，避免污染选房 state。 */
 async function askMatch(q='找合拍同学'){
  if(matchResult&&matchResult._loading)return
- matchResult={_loading:true,source:'规则说明',body:'正在按公开偏好寻找合拍同学…',matches:[]}
+ matchResult={_loading:true,source:'小栖正在思考…',body:'先按公开偏好算出候选，再让模型想一遍怎么开口。',matches:[],think:''}
  if(dialog.open)campusHelper('找合拍同学')
  try{
    const j=await api('agent',{scene:'match',user:q})
@@ -264,15 +264,47 @@ async function askMatch(q='找合拍同学'){
  if(dialog.open)campusHelper('找合拍同学')
  else toast('已找到 '+(matchResult.matches?.length||0)+' 位合拍同学')
 }
+/* 自由提问：关键词规则没有命中时交给智能体（scene=general）。
+   同样先渲染“思考中”，模型返回后连同思考摘要一起刷新。 */
+let agentAnswer=null
+async function askAgent(q){
+ const key=(q||'').trim().slice(0,80),started=Date.now()
+ if(agentAnswer&&agentAnswer._loading&&agentAnswer.q===key)return
+ agentAnswer={q:key,_loading:true,source:'小栖正在思考…',body:'正在理解你的问题，想一想再回答。',think:''}
+ if(dialog.open)campusHelper(key)
+ try{
+   const j=await api('agent',{scene:'general',user:key})
+   agentAnswer={q:key,...j,elapsed:Date.now()-started}
+ }catch(err){agentAnswer={q:key,source:'规则说明',body:err.message,think:'',matches:[]}}
+ if(dialog.open)campusHelper(key)
+}
+function aiBadge(r){
+ if(!r||r._loading)return ''
+ if(r.source&&r.source.startsWith('DeepSeek')){
+   const t=r.ms?(' · 思考 '+(r.ms/1000).toFixed(1)+' s'):''
+   return '<span class="label">'+e(r.source)+t+'</span>'
+ }
+ return '<span class="label">'+e(r.source||'规则说明')+'</span>'
+}
+function thinkBox(r){
+ if(!r||r._loading||!r.think)return ''
+ return '<details class="quiet"><summary>小栖的思考过程（模型推理，仅供查看）</summary><p>'+e(r.think)+'</p></details>'
+}
+const para=t=>e(t||'').replace(/\n/g,'<br>')
 function matchPanel(){
  const r=matchResult
  if(!r)return '<p class="quiet">按公开兴趣与作息，为你找出最合拍、且能直接私聊的同学。点一下开始。</p>'+btn('askMatch','找找合拍同学','primary wide','找合拍同学')
  const list=r.matches||[]
- let h='<div class="reason"><strong>'+e(r.source||'规则说明')+'</strong><p>'+e(r.body||'')+'</p><p class="quiet">推荐由公开偏好算出，只含共同兴趣等信息；点「私聊」即可直接发起会话。</p></div>'
- h+=btn('askMatch','重新推荐','soft','找合拍同学')
+ let h='<div class="reason"><div class="row spread"><strong>'+(String(r.source||'').startsWith('DeepSeek')?'小栖的回答':e(r.source||'规则说明'))+'</strong>'+aiBadge(r)+'</div><p>'+para(r.body)+'</p>'+thinkBox(r)+'<p class="quiet">推荐由公开偏好算出，只含共同兴趣等信息；点「私聊」即可直接发起会话。</p></div>'
+ h+=btn('askMatch',r._loading?'正在思考…':'重新推荐','soft','找合拍同学')
  h+=list.map(m=>'<div class="student"><div class="row spread"><div class="row">'+face({name:m.name||'? '})+'<b>'+e(m.name||'同学')+'</b><span class="label">'+e(m.score)+' 分</span></div>'+btn('dmPeer','私聊','soft',m.peerId)+'</div><p>共同兴趣：'+e((m.commonLikes||[]).join('、')||'—')+'</p></div>').join('')
- if(!list.length)h+='<p class="quiet">暂时没有可推荐的同学，可以多公开一些兴趣。</p>'
+ if(!list.length&&!r._loading)h+='<p class="quiet">暂时没有可推荐的同学，可以多公开一些兴趣。</p>'
  return h
+}
+function agentPanel(q){
+ const r=agentAnswer
+ if(r&&r.q===q)return '<div class="reason"><div class="row spread"><strong>'+(String(r.source||'').startsWith('DeepSeek')?'小栖的回答':e(r.source||'规则说明'))+'</strong>'+aiBadge(r)+'</div><p>'+para(r.body)+'</p>'+thinkBox(r)+'</div>'
+ return '<div class="reason"><strong>小栖正在思考…</strong><p>这个问题不在关键词里，已交给智能体，想一想再回答。</p></div>'
 }
 function campusHelper(q=''){
  question=q.trim().slice(0,80)
@@ -326,9 +358,14 @@ function campusHelper(q=''){
    const hit=nums.map(n=>s.rooms.find(r=>r.building===b&&String(r.no)===n)).find(Boolean)
      ||nums.map(n=>by(b+'-'+n)).find(Boolean)
    if(hit){dialog.close();lobby(hit.id);render();toPanel();return}
-   answer='<p>我能按偏好推荐寝室、查当前楼的房号（试试 '+s.rooms.filter(r=>r.building===b).slice(0,1).map(r=>r.no).join('')+' 这样的真实房号）、找球友和竞赛队友，或发起换寝协商。</p>'
+   /* 关键词规则没命中：真正调用智能体（此前这里只回一段固定文案，模型从未被调用）。 */
+   answer=agentPanel(question)
+   if(!agentAnswer||agentAnswer.q!==question)setTimeout(()=>askAgent(question),0)
  }else answer='<div class="robot">'+bot(p.pet)+'<div><strong>你好，'+e(p.name)+'。</strong><p>想从哪里开始？问我房号、找队友，或者看看分配依据。</p></div></div>'
- modal('问小栖',askLine+actions+answer+'<p class="quiet">本机关键词查询 · 只有明确点击才会发送邀请或申请。</p>')
+ const foot=s.ai
+  ?'<p class="quiet">智能体：'+e(s.aiModel||'DeepSeek')+(s.aiThinking?' · 思考模式':'')+' · 关键词未命中时交给模型作答 · 只有明确点击才会发送邀请或申请。</p>'
+  :'<p class="quiet">本机关键词查询 · 服务端未配置密钥，当前为规则说明 · 只有明确点击才会发送邀请或申请。</p>'
+ modal('问小栖',askLine+actions+answer+foot)
  dialog.dataset.helper='yes'
 }
 function moveActions(c,own,r){
