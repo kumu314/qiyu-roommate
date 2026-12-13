@@ -173,3 +173,25 @@ body.night .rv-num{fill:#bfe0d7}body.night .rv-state{color:#bfe0d7}body.night .r
 .rv-note{font-size:11px;line-height:1.6;color:var(--muted);margin-top:9px}
 @media(max-width:800px){.rv-head{flex-wrap:wrap}.rv-note{font-size:10px}}
 
+/* 共享自习室：从寝室列表分离的公共设施，虚线冷色弱化，明确不可选床 */
+.studyBlock{margin:16px 0 4px;padding:13px 14px 12px;border:1px dashed #a9c3cf;border-radius:13px;background:#f5f9fb}
+.studyHead{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:#3d6b7d}
+.studyHead strong{font-size:14px;color:#28566a}
+.studyHead .label{margin-left:auto;background:#e4eef3;color:#3d6b7d}
+.studyList{display:grid;gap:7px}
+.studyItem{padding:9px 11px;border:1px solid #dfeaef;border-radius:9px;background:#fff}
+.studyItem strong{font-size:13px;color:#28566a}
+.studyItem small{display:block;margin-top:3px;font-size:11px;line-height:1.5;color:var(--muted)}
+.studyItem.here{border-color:#9cc6ba;background:#f1faf6}
+.studyItem.here strong{color:#157064}
+.hereTag{font-size:11px;font-weight:650;color:#157064;background:#d9f1e8;padding:2px 8px;border-radius:12px}
+body.night .studyBlock{background:#132b30;border-color:#3a6675}
+body.night .studyHead,body.night .studyHead strong{color:#a9d8e4}
+body.night .studyHead .label{background:#1b3b43;color:#a9d8e4}
+body.night .studyItem{background:#17353b;border-color:#2b515b}
+body.night .studyItem strong{color:#a9d8e4}
+body.night .studyItem.here{background:#163b33;border-color:#3a6e5f}
+body.night .studyItem.here strong,body.night .hereTag{color:#a5e6d0}
+body.night .hereTag{background:#1d5143}
+@media(max-width:800px){.studyBlock{padding:11px 10px}.studyHead{flex-wrap:wrap}.studyHead .label{margin-left:0}}
+

@@ -19,7 +19,7 @@ const paths={
  door:'M4 21h16M6 21V4h12v17m-4-9v1',
  arrow:'M4 12h16m-7-7 7 7-7 7',send:'M3 3l18 9-18 9 3-9ZM6 12h15',
  edit:'m4 16 13-13 4 4-13 13-5 1ZM14 6l4 4',floor:'m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5',
- info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.2',photo:'M3 4h18v16H3zM3 16l6-5 5 5 3-3 4 4M16 9h.1'}
+ info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.2',photo:'M3 4h18v16H3zM3 16l6-5 5 5 3-3 4 4M16 9h.1',book:'M4 5.5A2.5 2.5 0 0 1 6.5 3H11a2 2 0 0 1 2 2v16a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13a2 2 0 0 0-2 2v16a2 2 0 0 1 2-2h4.5a2.5 2.5 0 0 0 2.5-2.5v-15Z'}
 function ic(name,size=19){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
 function e(s){return String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')}
 const btn=(a,label,cl='',val='',attrs='')=>'<button type="button" class="'+cl+'" data-act="'+a+'" data-v="'+e(val)+'" '+attrs+'>'+label+'</button>'
@@ -81,6 +81,32 @@ const capOf=n=>{
  const r=s?.rooms?.find(x=>x.building===n)
  return r?r.cap:(cfg().cap||6)
 }
+/* 共享自习室：服务端 s.studyRooms 优先（{id,building,serves}），无字段时按配置楼层组本地生成兜底。
+   自习室从寝室中分离：无床位、不进空床统计、不参与分配；跨层共享只列一条记录。 */
+const studyFloorGroups=()=>cfg().studyFloorGroups||[[1,2],[3,4],[5,6]]
+function studyRoomsFor(bn){
+ if(Array.isArray(s?.studyRooms)){
+  const list=s.studyRooms.filter(x=>x.building===bn)
+  if(list.length)return list
+ }
+ return studyFloorGroups().map((g,i)=>({id:bn+'-S'+(i+1),building:bn,serves:[...(g||[])]}))
+}
+function servesLabel(serves){
+ const a=[...(serves||[])].map(Number).filter(Number.isFinite).sort((x,y)=>x-y)
+ if(!a.length)return '共享自习室'
+ if(a.length===1)return a[0]+' 层'
+ return a[0]+'–'+a[a.length-1]+' 层共用'
+}
+function studyBlock(bn,fl){
+ const list=studyRoomsFor(bn)
+ if(!list.length)return ''
+ return '<div class="studyBlock"><div class="studyHead">'+ic('book',17)+'<strong>共享自习室</strong><span class="label">公共 · 不选床</span></div>'
+  +'<div class="studyList">'+list.map(x=>{
+   const serves=x.serves||[],here=serves.map(Number).includes(fl)
+   return '<div class="studyItem'+(here?' here':'')+'"><div class="row spread"><strong>'+e(servesLabel(serves))+'</strong>'+(here?'<span class="hereTag">当前层</span>':'')+'</div>'
+    +'<small>无床位 · 不参与选房分配 · 具体楼层以实际为准</small></div>'
+  }).join('')+'</div></div>'
+}
 const isAdmin=()=>my()?.role==='admin'||my()?.isAdmin===true
 const navItems=[['lobby','cube','选房大厅'],['board','users','学生广场'],['chats','chat','消息中心'],['news','info','学校新闻']]
 function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -121,6 +147,20 @@ async function run(action,data={},after){
 function locate(id){if(!id)return;[b,f]=id.split('-').map(Number);f=Math.floor(f/100)}
 function lobby(id=''){tab='lobby';chat='';room=id;if(id)locate(id)}
 function selectFloor(n){lobby();f=n;render()}
+/* 统一选楼（三维总览选楼回调 + 楼栋弹窗共用）：
+   切楼栋 → 楼层回落到该楼真实存在的层 → 清空过期房间选择 → 回大厅渲染。
+   楼栋不存在或数据未就绪时安全返回，不抛错。 */
+function pickBuilding(n){
+ const bn=+n
+ if(!s||!Number.isFinite(bn))return
+ const floors=[...new Set(s.rooms.filter(r=>r.building===bn).map(r=>r.floor))]
+ if(!floors.length){toast('该楼栋暂无可用房间');return}
+ b=bn
+ if(!floors.includes(f))f=Math.max(...floors)
+ room=''
+ tab='lobby';chat=''
+ render();toPanel()
+}
 function header(){
  $('header').innerHTML=`<div class="titleLine"><strong>${e(schoolName())}</strong><span>${e(campusName())} · 新生选房</span></div>
  <div class="controls">${btn('overview',ic('floor')+'<span>八栋总览</span>','overview','','aria-label="八栋总览"')}${btn('demo',ic('settings')+'<span>演示控制</span>','demo','','aria-label="演示控制"')}${btn('profile',face(my())+'<strong>'+e(my().name)+'</strong>'+ic('down',15),'profile','','aria-label="我的资料"')}</div>`
@@ -303,6 +343,7 @@ function grid(){
    <div class="pips">${Array.from({length:r.cap},(_,i)=>'<i class="'+(i<r.used?'taken':'')+'">'+ic('bed',17)+'</i>').join('')}</div>`,'roomTile '+(r.self?'mine':left?'':'full'),r.id,'aria-label="'+r.no+' 房间"')
  }).join('')}</div>
  <div class="legend"><i></i>空床位<i></i>已占用</div>
+ ${studyBlock(b,f)}
  <div class="panelFoot">
  <div class="robot">${btn('pet',bot(p.pet),'pet','','aria-label="装扮小栖"')}<div><div class="row spread"><strong>小栖</strong>${btn('advisor',(s.closed?'分配回顾':'选房建议')+ic('right',13),'tiny')}</div><p>${note}</p></div></div>
  ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('demo','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统匹配'),'primary wide',p.mode==='B'?'A':'B')}
@@ -512,7 +553,7 @@ document.addEventListener('click',event=>{
   case 'floor':selectFloor(+v);toPanel();return
   case 'night':night=!night;break
   case 'building':modal('浏览公寓',buildings().map(n=>btn('changeBuilding',ic('home')+(n===b?'本楼选房':buildingName(n)+' · 示意浏览'),'soft wide',n)).join(''),'compact');return
-  case 'changeBuilding':dialog.close();b=+v;lobby();break
+  case 'changeBuilding':dialog.close();pickBuilding(v);return
   case 'image':modal(buildingShort(buildings()[0])+' · 实景参考','<img class="real" src="/campus.jpg" alt="宿舍楼实景"><p class="quiet">队伍提供的实景照片。楼层、房号和可选床位均为演示示意，具体以本校配置为准。</p>');return
   case 'advisor':advisor();return
   case 'jump':dialog.close();lobby(v);break
@@ -578,7 +619,8 @@ async function boot(){
  const start=api('start')
  try{
    const {campus}=await import('./scene.js')
-   world=campus($('stage'),n=>{if(s){selectFloor(n);toPanel()}})
+   /* campus(host, 选层回调, 选楼回调)：选楼回调按 06 约定新增，王的 scene 未实现前传参也无副作用 */
+   world=campus($('stage'),n=>{if(s){selectFloor(n);toPanel()}},n=>{if(s)pickBuilding(n)})
  }catch(error){
    console.warn('WebGL 不可用',error);fallback=true
    $('stage').innerHTML='<img class="realFallback" src="/campus.jpg" alt="宿舍楼实景">'
