@@ -36,7 +36,7 @@ function bot(n=0){
  return `<svg viewBox="0 0 72 72" class="bot" aria-hidden="true"><ellipse cx="36" cy="65" rx="21" ry="3" fill="#164d44" opacity=".1"/><g transform="rotate(-7 36 36)"><path d="M36 17V9" stroke="${c}" stroke-width="3"/><circle cx="36" cy="8" r="4" fill="#ffb84d"/><rect x="4" y="28" width="64" height="18" rx="9" fill="${c}"/><rect x="20" y="41" width="32" height="21" rx="10" fill="${c}"/><rect x="10" y="14" width="52" height="39" rx="18" fill="white" stroke="#c5dad8" stroke-width="1.5"/><rect x="16" y="21" width="40" height="24" rx="12" fill="#16374a"/><path d="M26 30v6m20-6v6" stroke="#98ffe0" stroke-width="4" stroke-linecap="round"/><path d="M33 35q3 4 6 0" fill="none" stroke="#98ffe0" stroke-width="2"/><circle cx="36" cy="57" r="2" fill="white"/></g></svg>`
 }
 function face(p){return '<span class="avatar" style="--t:'+([172,21,270,202,348,42][p.name.charCodeAt(0)%6])+'">'+e(p.name.slice(-1))+'</span>'}
-let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct
+let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct,matchResult=null
 const light={t:12,target:12,play:false}
 let lightFn=null,lightRaf=0,lightLast=performance.now(),lightDrag=0
 const clamp01=x=>Math.min(1,Math.max(0,x))
@@ -251,6 +251,29 @@ function back(a='back'){return btn(a,ic('left',16)+'返回','back')}
 function heading(a,badge=''){return '<div class="row spread"><h2>'+a+'</h2>'+badge+'</div>'}
 function empty(text){return '<div class="empty">'+bot(my().pet)+'<p>'+text+'</p></div>'}
 let question='',scope='全校',game='篮球',time='不限时段'
+/* 合拍同学：推荐由服务端 pair() 确定性计算，模型只润色公开事实；
+   结果单独存放，不走 applyData，避免污染选房 state。 */
+async function askMatch(q='找合拍同学'){
+ if(matchResult&&matchResult._loading)return
+ matchResult={_loading:true,source:'规则说明',body:'正在按公开偏好寻找合拍同学…',matches:[]}
+ if(dialog.open)campusHelper('找合拍同学')
+ try{
+   const j=await api('agent',{scene:'match',user:q})
+   matchResult=j
+ }catch(err){matchResult={source:'规则说明',body:err.message,matches:[]}}
+ if(dialog.open)campusHelper('找合拍同学')
+ else toast('已找到 '+(matchResult.matches?.length||0)+' 位合拍同学')
+}
+function matchPanel(){
+ const r=matchResult
+ if(!r)return '<p class="quiet">按公开兴趣与作息，为你找出最合拍、且能直接私聊的同学。点一下开始。</p>'+btn('askMatch','找找合拍同学','primary wide','找合拍同学')
+ const list=r.matches||[]
+ let h='<div class="reason"><strong>'+e(r.source||'规则说明')+'</strong><p>'+e(r.body||'')+'</p><p class="quiet">推荐由公开偏好算出，只含共同兴趣等信息；点「私聊」即可直接发起会话。</p></div>'
+ h+=btn('askMatch','重新推荐','soft','找合拍同学')
+ h+=list.map(m=>'<div class="student"><div class="row spread"><div class="row">'+face({name:m.name||'? '})+'<b>'+e(m.name||'同学')+'</b><span class="label">'+e(m.score)+' 分</span></div>'+btn('dmPeer','私聊','soft',m.peerId)+'</div><p>共同兴趣：'+e((m.commonLikes||[]).join('、')||'—')+'</p></div>').join('')
+ if(!list.length)h+='<p class="quiet">暂时没有可推荐的同学，可以多公开一些兴趣。</p>'
+ return h
+}
 function campusHelper(q=''){
  question=q.trim().slice(0,80)
  const p=my(),a=s.activities
@@ -258,7 +281,7 @@ function campusHelper(q=''){
  const options=(arr,value)=>arr.map(t=>'<option '+(t===value?'selected':'')+'>'+e(t)+'</option>').join('')
  const requested=a.games.find(k=>question.includes(k))||(/球友|打球/.test(question)?'篮球':/队友|比赛|黑客松/.test(question)?'竞赛':'')
  const askLine='<form id="helper"><input name="q" aria-label="问小栖" maxlength="80" placeholder="试试「周六下午找个篮球搭子」" value="'+e(question)+'" required><button class="primary">查询</button></form>'
- const quick=['找篮球搭子','找竞赛队友','查看邀约','换寝申请','选房建议','我的活动卡']
+ const quick=['找合拍同学','找篮球搭子','找竞赛队友','查看邀约','换寝申请','选房建议','我的活动卡']
  const actions='<div class="actions quick">'+quick.map(t=>btn('helper',t,'soft',t)).join('')+'</div>'
  if(/查看邀约|我的邀请|收件箱/.test(question)){
    answer='<h3>活动邀约</h3>'+a.invites.map(i=>{
@@ -277,6 +300,8 @@ function campusHelper(q=''){
     answer+='<p class="quiet">已排除满房、空房、原寝室和强禁区冲突。以下按你的生活偏好排序。先申请查看，再征询在寝成员意向；全员同意并授权后可确认搬入空床，目标床位须为空。</p>'
     answer+=list.map(id=>{const r=by(id);return btn('transfer','<strong>'+r.building+' 号楼 · '+r.no+'</strong><span>余 '+(r.cap-r.used)+' 床 · 发起协商</span>'+ic('right',15),'recommend',id)}).join('')||'<p>本楼没有合适的在住寝室，请联系老师协调。</p>'
   }
+ }else if(/合拍|合得来|志同道合|认识谁|聊得来/.test(question)){
+   answer='<h3>合拍同学</h3>'+matchPanel()
  }else if(requested){
   game=requested
   scope=/本层|这层|同层|这个楼层|本楼层/.test(question)?'本层':/同楼|本楼/.test(question)?'本楼':'全校'
@@ -777,6 +802,8 @@ document.addEventListener('click',event=>{
   case 'demo':demo();return
   case 'pet':showPets();return
   case 'helper':campusHelper(v);return
+  case 'askMatch':return askMatch(v)
+  case 'dmPeer':return run('dmOpen',{peerId:v},j=>{tab='chats';chat=j.threadId||j.open||chat;toast('已打开私聊')})
   case 'meet':return run('meet',{id:v},()=>campusHelper('查看邀约'))
   case 'noMeet':case 'yesMeet':return run('replyMeet',{id:+v,yes:a==='yesMeet'},()=>campusHelper('查看邀约'))
   case 'hidePost':return run('postActivity',{on:false},()=>campusHelper('我的活动卡'))
