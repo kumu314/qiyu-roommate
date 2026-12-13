@@ -1,4 +1,10 @@
 import {roomDiagram} from './room-view.js'
+import {mountSocial,mountNews} from './social-ui.js'
+import {mountNewsEditor} from './news-editor.js'
+/* 模块挂载约定:mountModule 通过 window['mount'+name] 查找组件 */
+window.mountsocial=mountSocial
+window.mountnews=mountNews
+window.mountadmin=mountNewsEditor
 const $=id=>document.getElementById(id),dialog=$('dialog')
 const paths={
  home:'M3 10 12 3l9 7v10H3ZM10 20v-6h4v6',
@@ -176,13 +182,35 @@ function sidebar(){
   +btn('profile',ic('edit')+'个人资料','profile','profile')
  $('sideAdmin').innerHTML=isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
 }
-const mountCtx=()=>({state:s,run,navigate})
+/* 社交/新闻组件需要的导航:切到指定 tab,可选打开某会话 */
+function navigate(name,id){
+ if(!name)return
+ if(name==='chats'){tab='chats';chat=id||'';room='';}
+ else if(name==='board'||name==='social'){tab='board';room='';chat='';}
+ else if(name==='news'){tab='news';room='';chat='';}
+ else {tab=name;room='';chat='';}
+ render()
+ if((name==='social')&&id){
+   const inst=mountedMods.get('social')
+   if(inst&&typeof inst.openThread==='function'){try{inst.openThread(id)}catch{}}
+ }
+}
+const mountedMods=new Map()
+/* ctx.state 用 getter/setter:组件读到的始终是当前 s;兼容组件内部的 ctx.state=ctx.state||{} 赋值 */
+const mountCtx=()=>({get state(){return s},set state(v){if(v)s=v},run,navigate})
 function mountModule(name,pane){
  const host=$(pane),fn=window['mount'+name]
  host.hidden=name==='social'?tab!=='board':name==='news'?tab!=='news':tab!=='admin'
- if(!host.hidden&&!host.dataset.mounted){
-   if(typeof fn==='function'){try{fn(host,mountCtx());host.dataset.mounted='1'}catch(err){host.innerHTML='<div class="empty">'+e(name)+' 组件加载失败：'+e(err.message)+'</div>'}}
-   else host.innerHTML='<div class="empty">'+bot(my().pet)+'<p>'+e(name==='social'?'学生广场 / 私聊':name==='news'?'学校新闻':'管理端')+'组件待队友接入</p></div>'
+ if(!host.hidden){
+   if(typeof fn==='function'){
+     if(!host.dataset.mounted){
+       try{const inst=fn(host,mountCtx());mountedMods.set(name,inst);if(inst&&typeof inst.mount==='function')inst.mount();host.dataset.mounted='1'}
+       catch(err){host.innerHTML='<div class="empty">'+e(name)+' 组件加载失败：'+e(err.message)+'</div>'}
+     }else{
+       const inst=mountedMods.get(name)
+       if(inst&&typeof inst.render==='function'){try{inst.render()}catch(err){console.warn(name+' 刷新失败',err)}}
+     }
+   }else host.innerHTML='<div class="empty">'+bot(my().pet)+'<p>'+e(name==='social'?'学生广场 / 私聊':name==='news'?'学校新闻':'管理端')+'组件待队友接入</p></div>'
  }
 }
 function hud(){

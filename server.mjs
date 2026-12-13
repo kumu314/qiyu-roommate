@@ -1,13 +1,22 @@
 import {activityData,activity} from './activities.mjs'
+import {socialView,socialAction,newsView,newsAction,seedSocial} from './social.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview} from './engine.mjs'
-const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
+const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
 const fail=msg=>{throw new Error(msg)}
 function assert(cond,msg='请求数据不正确'){if(!cond)fail(msg)}
+/* 初始种子 + 社交新闻;并给一名演示角色赋管理员身份,使管理端发布校闻可被演示。
+   角色仅影响校闻发布权限,不参与匹配、打分或选房。 */
+function baseline(cap=4,perFloor=6,tight=false){
+ const s=seedSocial(seed(cap,perFloor,tight))
+ const admin=s.people.xu
+ if(admin){admin.role='admin';admin.adminSchools=['ZTBU']}
+ return s
+}
 const text=(x,len=100)=>{assert(typeof x==='string'&&x.trim().length<=len);return x.trim()}
 const opts=(v,choices)=>{assert(Array.isArray(v)&&v.length<=choices.length&&v.every(x=>choices.includes(x)));return [...new Set(v)]}
 function profile(p,d){
@@ -39,15 +48,19 @@ function canChat(s,p,c){
 }
 function apply(s,p,a,d){
  const r=s.rooms[d.id]
- if(a==='reset')return seed()
+ if(a==='reset')return baseline()
  if(a==='setup'){
    assert([4,6].includes(d.cap)&&[4,6,8].includes(d.perFloor))
-   const next=seed(d.cap,d.perFloor,!!d.tight)
+   const next=baseline(d.cap,d.perFloor,!!d.tight)
    next.config.cross=!!d.cross;next.config.single=!!d.single
    return next
  }
  if(a==='pet'){assert([0,1,2,3,4].includes(d.n));p.pet=d.n;return s}
  if(activity(s,p,d))return s
+ /* 社交动作(广场私聊/校闻发布):未处理返回 false,交回原流程 */
+  const soc=socialAction(s,p,d)
+  if(soc!==false){if(soc&&soc.threadId){d.open=soc.threadId;s.__thread=soc.threadId}return s}
+  if(a==='socialThread'){s.__thread=d.threadId;return s}
  const ongoing=s.chats.find(c=>c.id===d.chat&&c.move)
  assert(!s.closed||(ongoing&&['send','permit','ask'].includes(a))||['share','unshare'].includes(a),'本轮选房已截止')
  switch(a){
@@ -129,6 +142,12 @@ export function view(s,p,version,ai=false){
    why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],result}
  })
  const activities=activityData(s,p)
+ const social=socialView(s,p,{tab:'all'})
+ if(s.__thread){
+   try{social.thread=socialView(s,p,{tab:'thread',threadId:s.__thread}).thread}catch{}
+   s.__thread=null
+ }
+ const news=newsView(s,p).news
  const users=[...activities.invites.map(i=>i.peer.id),...chats.flatMap(c=>[c.applicant,...c.members.map(m=>m.id)]),'lin','zhou','xu','le','mu','qin',...s.rooms['7-301'].ids,...s.rooms['7-302'].ids,...s.chats.filter(c=>c.applicant===p.id).flatMap(c=>c.members)]
  const stats=Object.values(s.people)
  const pools=[7,8].map(b=>{
@@ -138,6 +157,7 @@ export function view(s,p,version,ai=false){
   return {building:b,beds,used,need,shortfall:Math.max(0,need+used-beds),partial:list.filter(r=>r.used&&r.used<r.cap).length}
  })
  return {version,activities,me:p,fields,habits,interests,config:s.config,closed:s.closed,rooms,chats,quality,audit,ai,
+    social,news,
     preview:s.closed?[]:preview(s,p),trace:s.trace?.[p.id]||null,
     board:stats.filter(q=>q.listed&&!q.room&&q.building===p.building&&q.sex===p.sex).map(q=>card(q,p)),
     actors:[...new Set(users)].map(id=>({...short(s.people[id]),room:s.people[id].room})),
@@ -158,7 +178,7 @@ export async function explain(facts,request=fetch){
  return {...fallback,source:'规则说明 · 模型暂不可用'}
 }
 export function app(){
- let state=seed(),version=1
+ let state=baseline(),version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
   if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
