@@ -119,6 +119,17 @@ function apply(s,p,a,d){
   case 'join':
     assert(d.agree===true,'请先确认入住说明')
     join(s,p,d.id,d.bed);break
+  case 'bed':{
+    /* 入住后换床：只改本人床号，不换房、不释放房位，因此不动 room.ids 与协商会话。
+       已截止由统一守卫拦下（床位锁定），这里只校验归属与目标床是否空着。 */
+    assert(p.room===d.id,'只有入住本人寝室后才能换床')
+    const r=s.rooms[d.id];assert(r,'房间不存在')
+    const n=+d.bed
+    assert(Number.isInteger(n)&&n>=1&&n<=r.cap,'床号不合法')
+    assert(n!==p.bed,'你已在这张床上')
+    assert(!usedBeds(s,r).has(n),'第 '+n+' 床已被占，请选其他床位')
+    p.bed=n;break
+  }
   case 'chat':{
     const applicant=d.person?s.people[d.person]:p
     assert(r&&r.ids.length&&r.ids.length<r.cap&&applicant&&applicant.building===r.building&&applicant.sex===r.sex&&applicant.room!==r.id,'暂不能发起协商')

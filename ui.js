@@ -562,10 +562,10 @@ function detail(r){
  const canChat=!s.closed&&!r.self&&!others&&!full&&r.used>0
  return `${back()}${heading(r.no+' 寝室','<span class="label">'+r.used+' / '+r.cap+' 床</span>')}
  <p class="sub">${buildingShort(r.building)} · ${r.floor} 层 · ${r.cap} 人间</p>
- ${roomDiagram(r,{roomId:r.id,selected:bedPick[r.id]||null,pickable:!s.closed&&!r.self&&!others&&!r.why&&!full})}
+ ${roomDiagram(r,{roomId:r.id,selected:r.self?null:bedPick[r.id]||null,swap:r.self,pickable:!s.closed&&!others&&!r.why&&!full})}
  ${bedPick[r.id]?'<p class="quiet">已选第 '+bedPick[r.id]+' 床 · 点「选择这间房」提交，或再点一次取消</p>':''}
  ${r.self&&s.closed?stepsAfter(p):''}
- ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+'</div>':''}
+ ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+(s.closed?'':'<p>想换床位？直接点房型图里的空床即可，立即生效。</p>')+'</div>':''}
  ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
  ${canChat?'<div class="actions">'+btn('talk',ic('chat',17)+'去聊聊','soft',r.id)+(r.visible?'':btn('access','申请查看','soft',r.id))+'</div>':''}
  ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+whyText(r)+'</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
@@ -844,13 +844,18 @@ document.addEventListener('click',event=>{
   case 'admin':tab='admin';room='';chat='';break
   case 'room':lobby(v);break
   case 'bed':{
-   // data-v 形如 "7-301:3"：房号 + 床号。只记在本机，选房时一起提交。
+   // data-v 形如 "7-301:3"：房号 + 床号。未入住时只记在本机，选房时一起提交；
+   // 已在本寝室时点空床即为换床，直接提交（只改床号，不换房、不释放房位）。
    const [rid,ns]=String(v||'').split(':'),n=+ns
    const rr=by(rid)
-   if(!rr||!n||s.closed||rr.self)return
-   if(rr.building!==my().building){toast('其他楼栋仅供浏览，回到本楼再选床');return}
+   if(!rr||!n||s.closed)return
    const slot=(rr.beds||[]).find(x=>x.n===n)
    if(slot&&slot.taken){toast('第 '+n+' 床已经有人了，换个空床试试');return}
+   if(rr.self){
+    if(n===my().bed){toast('你就睡在这张床');return}
+    return run('bed',{id:rid,bed:n},()=>toast('已换到第 '+n+' 床'))
+   }
+   if(rr.building!==my().building){toast('其他楼栋仅供浏览，回到本楼再选床');return}
    if(rr.why){toast(whyText(rr));return}
    bedPick[rid]=bedPick[rid]===n?null:n
    if(room===rid)render();else lobby(rid)

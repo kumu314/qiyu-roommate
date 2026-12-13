@@ -4,7 +4,7 @@ import {schools,createSchool,register,checkBio,baseView,checkInput,overview,rost
 import {plan,validate,summary,roomPeople} from './engine.mjs'
 
 const adminOps=['adminRoster','settings','capacity','finish','newsPublish']
-const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
+const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','bed','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
 const deny=()=>checkInput(false,'当前身份无此权限',403)
 const equal=(a,b)=>{
  const left=Buffer.from(String(a??'')),right=Buffer.from(b)
