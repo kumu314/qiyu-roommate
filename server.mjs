@@ -5,7 +5,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish} from './engine.mjs'
+import {fields,multiFields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish,nextBed,usedBeds,assignBeds} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 Object.assign(files,{'/admin':'admin.html','/admin-ui.js':'admin-ui.js','/admin.css':'admin.css'})
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
@@ -25,20 +25,34 @@ const text=(x,len=100)=>{assert(typeof x==='string'&&x.trim().length<=len);retur
 const opts=(v,choices)=>{assert(Array.isArray(v)&&v.length<=choices.length&&v.every(x=>choices.includes(x)));return [...new Set(v)]}
 function profile(p,d){
  // air 从主循环豁免：老请求/老数据不带 air 时不报错，缺失按“适中”兜底（与代码层口径一致）。
- for(const [k,vals] of Object.entries(fields)){if(k==='air')continue;assert(vals.includes(d[k]));p[k]=d[k]}
+ for(const [k,vals] of Object.entries(fields)){
+  if(k==='air')continue
+  if(multiFields.includes(k)){
+   // 多选：数组或单值都可，至少一项，非法值忽略；全非法时明确报错而不是静默回退。
+   const raw=Array.isArray(d[k])?d[k]:[d[k]]
+   const list=[...new Set(raw.filter(x=>vals.includes(x)))]
+   assert(list.length>0,(k==='study'?'学习地点':'该偏好')+'至少选一项')
+   p[k]=list;continue
+  }
+  assert(vals.includes(d[k]));p[k]=d[k]
+ }
  for(const k of ['does','avoid','mind','likes'])p[k]=opts(d[k],k==='likes'?interests:habits)
  assert(!p.avoid.some(x=>p.mind.includes(x)),'同一项不能既是强禁区又是介意项')
  p.intro=text(d.intro,72);p.visible=!!d.visible
  if(d.air!==undefined){assert(['怕冷','适中','怕热'].includes(d.air),'空调偏好只能是怕冷/适中/怕热');p.air=d.air}
  else p.air=p.air||'适中'
 }
-function join(s,p,id){
+function join(s,p,id,bed){
  const r=s.rooms[id];assert(r,'房间不存在')
  assert(p.room!==id,'已在本寝室')
  const why=check(p,r,roomPeople(s,r))
  if(why)fail(why+'，请换一间试试')
+ // 指定床位仅在空着时采纳，否则退到最小空床；满房时明确报错而不是无声占位。
+ const slot=nextBed(s,r,bed)
+ assert(slot!==null,'这间房没有空床了，请换一间')
+ if(bed!==undefined&&bed!==null&&Number.isInteger(+bed)&&+bed!==slot)fail('第 '+bed+' 床已被占，请选其他床位')
  if(p.room)leave(s,p)
- p.room=id;p.mode='A';p.listed=false;r.ids.push(p.id)
+ p.room=id;p.mode='A';p.listed=false;p.bed=slot;r.ids.push(p.id)
 }
 function leave(s,p){
  const old=s.rooms[p.room]
@@ -48,7 +62,7 @@ function leave(s,p){
     c.members=c.members.filter(id=>id!==p.id);c.grants=c.grants.filter(id=>id!==p.id)
   }
  }
- p.room=null
+ p.room=null;p.bed=null
 }
 function canChat(s,p,c){
  return c.applicant===p.id||c.members.includes(p.id)&&p.room===c.room
@@ -58,6 +72,8 @@ function settle(s){
  const out=plan(s)
  for(const p of Object.values(out.people))if(p.mode==='A'&&!p.locked)p.locked=true
  polish(out,{budgetMs:300})
+ // 局部搜索只交换成员、不动床位，换完必须重新发床号，否则同一间会出现两人同床。
+ assignBeds(out)
  return out
 }
 function apply(s,p,a,d){
@@ -102,7 +118,7 @@ function apply(s,p,a,d){
     p.mode=d.mode;break
   case 'join':
     assert(d.agree===true,'请先确认入住说明')
-    join(s,p,d.id);break
+    join(s,p,d.id,d.bed);break
   case 'chat':{
     const applicant=d.person?s.people[d.person]:p
     assert(r&&r.ids.length&&r.ids.length<r.cap&&applicant&&applicant.building===r.building&&applicant.sex===r.sex&&applicant.room!==r.id,'暂不能发起协商')
@@ -160,6 +176,8 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   const g=roomPeople(s,r)
   const result=visible?summary(g):null
   return {id:r.id,floor:r.floor,no:r.no,building:r.building,cap:r.cap,used:g.length,
+   /* 床位明细：只给床号是否被占、是否本人，不带姓名，供六床示意点击选床。 */
+   beds:Array.from({length:r.cap},(_,i)=>({n:i+1,taken:usedBeds(s,r).has(i+1),mine:p.bed===i+1})),
    why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],result}
  })
  const activities=activityData(s,p)

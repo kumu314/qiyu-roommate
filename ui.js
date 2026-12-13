@@ -37,6 +37,9 @@ function bot(n=0){
 }
 function face(p){return '<span class="avatar" style="--t:'+([172,21,270,202,348,42][p.name.charCodeAt(0)%6])+'">'+e(p.name.slice(-1))+'</span>'}
 let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct
+/* 选床：按房号记住点了第几床，仅在本机有效；提交选房时随 join 一起发给服务端。
+   未选床也能选房，服务端会安排最小空床。 */
+const bedPick={}
 const light={t:12,target:12,play:false}
 let lightFn=null,lightRaf=0,lightLast=performance.now(),lightDrag=0
 const clamp01=x=>Math.min(1,Math.max(0,x))
@@ -93,7 +96,7 @@ function studyBlock(bn,fl){
   }).join('')+'</div></div>'
 }
 const isAdmin=()=>my()?.role==='admin'||my()?.isAdmin===true
-const navItems=[['lobby','cube','选房大厅'],['board','users','学生广场'],['chats','chat','消息中心'],['news','info','学校新闻']]
+const navItems=[['lobby','cube','选房大厅'],['board','users','学生广场'],['chats','chat','消息中心']]
 function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').classList.add('show');toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
 function modal(title,html,cl=''){
  dialog.dataset.helper='';dialog.className=cl;dialog.innerHTML='<div class="modalTitle"><h2>'+title+'</h2>'+tool('close','x','关闭')+'</div><div class="modalBody">'+html+'</div>'
@@ -490,9 +493,10 @@ function detail(r){
  const canChat=!s.closed&&!r.self&&!others&&!full&&r.used>0
  return `${back()}${heading(r.no+' 寝室','<span class="label">'+r.used+' / '+r.cap+' 床</span>')}
  <p class="sub">${buildingShort(r.building)} · ${r.floor} 层 · ${r.cap} 人间</p>
- ${roomDiagram(r)}
+ ${roomDiagram(r,{roomId:r.id,selected:bedPick[r.id]||null,pickable:!s.closed&&!r.self&&!others&&!r.why&&!full})}
+ ${bedPick[r.id]?'<p class="quiet">已选第 '+bedPick[r.id]+' 床 · 点「选择这间房」提交，或再点一次取消</p>':''}
  ${r.self&&s.closed?stepsAfter(p):''}
- ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+'</div>':''}
+ ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+'</div>':''}
  ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
  ${canChat?'<div class="actions">'+btn('talk',ic('chat',17)+'去聊聊','soft',r.id)+(r.visible?'':btn('access','申请查看','soft',r.id))+'</div>':''}
  ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+whyText(r)+'</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
@@ -542,7 +546,9 @@ function render(){
  if($('log'))$('log').scrollTop=1e6
  if(draft&&$('send')) $('send').elements.body.value=draft
 }
-const pick=(key,vals,cur,multi=false)=>'<div class="picks">'+vals.map(v=>'<label><input type="'+(multi?'checkbox':'radio')+'" name="'+key+'" value="'+v+'" '+((multi?cur.includes(v):cur===v)?'checked':'')+'><span>'+v+'</span></label>').join('')+'</div>'
+const pick=(key,vals,cur,multi=false)=>'<div class="picks">'+vals.map(v=>'<label><input type="'+(multi?'checkbox':'radio')+'" name="'+key+'" value="'+v+'" '+((multi?asList(cur).includes(v):cur===v)?'checked':'')+'><span>'+v+'</span></label>').join('')+'</div>'
+/* 多选字段（学习地点）统一按数组读，兼容老档案里的单个字符串。 */
+const asList=v=>Array.isArray(v)?v:(v==null||v===''?[]:[v])
 const box=(name,value,label)=>'<label class="check"><input type="checkbox" name="'+name+'" '+(value?'checked':'')+'>'+label+'</label>'
 /* T3 空调维度：后端未返回 air 时按"适中"兜底；评分标签顺序须与 T0 契约（engine.pair 的 scores）一致。
    契约 7 项在"兴趣"和"介意项"之间插入"空调"；旧后端 6 项时自动去掉空调标签，不错位、不崩。 */
@@ -572,7 +578,7 @@ function onboarding(){
     <p class="quiet">这是同校同学能看到的部分。昵称必填，不会用实名代替。</p>
     <label class="ob-field">公开昵称 <span class="req">必填</span><input name="nickname" maxlength="12" placeholder="同学称呼你的名字" required></label>
     <label class="ob-field">自我介绍 <textarea name="intro" maxlength="72" placeholder="一句话介绍自己"></textarea></label>
-    ${box('visible',false,'向同校同学公开我的生活习惯与兴趣')}
+    ${box('visible',true,'向同校同学公开我的生活习惯与兴趣（可随时在个人资料里关闭）')}
     <div class="ob-preview"><span class="label">公开名片预览</span><div id="obCard" class="ob-cardPreview"><b class="pname">你的昵称</b><p class="pintro">填完昵称和偏好后显示</p><div class="tags"><span>习惯未公开</span></div></div></div>
    </section>
    <section class="ob-sec ob-private"><h2>${ic('lock',17)} 3 · 私密资料 <span class="pvTag">仅本人与本校授权管理员可见</span></h2>
@@ -582,7 +588,7 @@ function onboarding(){
     <label class="ob-field ob-field-row"><span>学号 <input name="studentNo" required maxlength="24" placeholder="演示用虚拟学号"></span><small>请使用虚构信息</small></label>
    </section>
    <section class="ob-sec"><h2>${ic('spark',17)} 4 · 生活偏好 <span class="pvTag soft">用于匹配 · 公开与否由上一步决定</span></h2>
-    ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick('ob_'+k,s.fields[k],p[k])).join('')}
+    ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+(k==='study'?' <span class="pvTag soft">可多选</span>':'')+'</h3>'+pick('ob_'+k,s.fields[k],k==='study'?asList(p[k]):p[k],k==='study')).join('')}
     <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('ob_air',AIR_VALUES,p.air||AIR_DEFAULT)}
     <h3>兴趣爱好</h3>${pick('ob_likes',s.interests,p.likes,true)}
    </section>
@@ -611,7 +617,15 @@ async function submitOnboarding(form){
  const d=new FormData(form)
  const values={}
  for(const k of ['nickname','realName','college','studentNo','intro'])values[k]=d.get(k).trim()
- for(const k of Object.keys(s.fields))values[k]=d.get('ob_'+k)
+ for(const k of Object.keys(s.fields)){
+  if(k==='study'){
+   // 学习地点多选：FormData 同名只留最后一个，按勾选逐项收集，至少一项。
+   values[k]=d.getAll('ob_study')
+   if(!values[k].length){entryError('学习地点至少选一项，可多选');return}
+   continue
+  }
+  values[k]=d.get('ob_'+k)
+ }
  for(const k of ['likes','does','avoid','mind'])values[k]=d.getAll('ob_'+k)
  values.air=AIR_VALUES.includes(d.get('ob_air'))?d.get('ob_air'):AIR_DEFAULT
  values.visible=d.has('visible')
@@ -632,7 +646,7 @@ function profile(){
  <h3>广场自我介绍</h3><input name="intro" maxlength="72" value="${e(p.intro)}">
  ${box('visible',p.visible,'对同组公开习惯和兴趣。取消后可在协商中指定好友查看')}
  ${p.shared.length?btn('unshare','收回全部标签分享（'+p.shared.length+' 人）','textBtn wide'):''}
- ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick(k,s.fields[k],p[k])).join('')}
+ ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+(k==='study'?' <span class="pvTag soft">可多选</span>':'')+'</h3>'+pick(k,s.fields[k],k==='study'?asList(p[k]):p[k],k==='study')).join('')}
  <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('air',AIR_VALUES,p.air||AIR_DEFAULT)}
  ${p.air?'':'<p class="quiet airHint">'+ic('spark',14)+' 未填写，按适中参与匹配。选择后可改变最弱一对与推荐。</p>'}
  <h3>兴趣爱好</h3>${pick('likes',s.interests,p.likes,true)}
@@ -760,6 +774,19 @@ document.addEventListener('click',event=>{
   case 'askBot':campusHelper();return
   case 'admin':tab='admin';room='';chat='';break
   case 'room':lobby(v);break
+  case 'bed':{
+   // data-v 形如 "7-301:3"：房号 + 床号。只记在本机，选房时一起提交。
+   const [rid,ns]=String(v||'').split(':'),n=+ns
+   const rr=by(rid)
+   if(!rr||!n||s.closed||rr.self)return
+   if(rr.building!==my().building){toast('其他楼栋仅供浏览，回到本楼再选床');return}
+   const slot=(rr.beds||[]).find(x=>x.n===n)
+   if(slot&&slot.taken){toast('第 '+n+' 床已经有人了，换个空床试试');return}
+   if(rr.why){toast(whyText(rr));return}
+   bedPick[rid]=bedPick[rid]===n?null:n
+   if(room===rid)render();else lobby(rid)
+   return
+  }
   case 'back':lobby();break
   case 'threads':chat='';break
   case 'openChat':chat=v;break
@@ -786,7 +813,11 @@ document.addEventListener('click',event=>{
   case 'draftFile':return run('draftMove',{chat},()=>moveDraft(s.chats.find(c=>c.id===chat)))
   case 'moveIn':return run('moveIn',{chat},()=>toast('换寝完成，已搬入目标寝室'))
   case 'skin':return run('pet',{n:+v},()=>toast('小栖换了新装'))
-  case 'choose':ask('确认选择 '+r.no+' 寝室？','<b>自选房间 ≠ 自选室友</b><br>每人独立占一张床，按提交成功顺序选房。聊天不锁床，也无需其他成员审批。未满床位在截止后由系统补齐。'+(p.room?'<br>本次成功后释放原床位。':''),'确认选房',()=>run('join',{id:v,agree:true},()=>{lobby(v);toast('已选定 '+r.no+' 寝室')}));return
+  case 'choose':{
+   const bed=bedPick[v]||null
+   ask('确认选择 '+r.no+' 寝室？','<b>自选房间 ≠ 自选室友</b><br>每人独立占一张床，按提交成功顺序选房。聊天不锁床，也无需其他成员审批。未满床位在截止后由系统补齐。'+(bed?'<br>你选的是<b>第 '+bed+' 床</b>。':'<br>未指定床位，系统会安排一张空床。')+(p.room?'<br>本次成功后释放原床位。':''),'确认选房',()=>run('join',{id:v,agree:true,...(bed?{bed}:{})},()=>{delete bedPick[v];lobby(v);toast('已选定 '+r.no+' 寝室'+(bed?' · 第 '+bed+' 床':''))}))
+   return
+  }
   case 'mode':ask(v==='B'?'加入系统托管？':'改为自主选房？',v==='B'?(p.room?'当前床位将被释放。':'')+'截止时系统将按你的偏好分配床位与室友。':'截止前可以自行选房。截止时仍无床位将自动参加系统分配。','确认',()=>run('mode',{mode:v},()=>{lobby();toast('已更新选房方式')}));return
   case 'list':return run('list',{on:!p.listed},()=>toast(p.listed?'名片已撤下':'名片已发布'))
   case 'talk':case 'invite':case 'access':return run('chat',{id:a==='invite'?p.room:v,person:a==='invite'?v:null,ask:a==='access'},j=>{tab='chats';chat=j.open})
@@ -820,6 +851,9 @@ document.addEventListener('submit',evt=>{
  }
  if(form.id==='profileEdit'){
   for(const k of ['likes','does','avoid','mind'])data[k]=d.getAll(k)
+  // 学习地点多选：同样按勾选收集，至少一项，否则不提交并提示
+  data.study=d.getAll('study')
+  if(!data.study.length){toast('学习地点至少选一项');return}
   run('save',data,()=>{toast('偏好已保存 · 推荐已更新');if(tab==='lobby'&&!s.closed)advisor()})
  }
  if(form.id==='config')run('settings',{minutes:+data.minutes,single:!!data.single,cross:!!data.cross},()=>toast('已更新本轮配置'))

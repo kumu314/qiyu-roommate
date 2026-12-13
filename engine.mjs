@@ -3,7 +3,19 @@ import {buildRooms,schoolConfig,v5Config} from './housing.mjs'
 export {SCHOOLS,schoolConfig} from './housing.mjs'
 export const habits=['夜间语音','烟味','宠物','常带访客','早起闹钟']
 export const interests=['篮球','游戏','阅读','跑步','摄影','音乐','电影','竞赛','旅行','绘画']
+// study 为多选字段：存数组，至少一项。老数据可能是单个字符串，studies() 统一归一。
 export const fields={sleep:['22:30','23:00','23:30','00:00','00:30','01:00'],clean:['每天','每周三次','每周一次'],study:['图书馆','宿舍','自习室'],social:['喜欢安静','随和','喜欢热闹'],air:['怕冷','适中','怕热']}
+export const multiFields=['study']
+// 归一：数组按合法值过滤去重；单值包成一项；缺失返回空数组。
+export const studies=p=>{
+ const raw=Array.isArray(p?.study)?p.study:(p?.study==null?[]:[p.study])
+ return [...new Set(raw.filter(x=>fields.study.includes(x)))]
+}
+// 有任意一个共同学习地点即认为合拍（多选语义）；两边都缺时按不同处理，避免虚高。
+export const shareStudy=(a,b)=>{
+ const A=studies(a),B=studies(b)
+ return A.length>0&&B.length>0&&A.some(x=>B.includes(x))
+}
 // 权重合计 100：作息 32 / 卫生 24 / 空调 12 / 学习 12 / 社交 10 / 兴趣 10；介意项每处 -12。
 export const weights={sleep:32,clean:24,study:12,social:10,interest:10,air:12,mind:-12}
 // 房间分：最弱一对占 55%，整体平均占 45%；可由 config.roomAgg 覆盖。
@@ -23,7 +35,7 @@ export function pair(a,b){
   const scores=[
     Math.max(0,weights.sleep-7*d('sleep')),
     Math.max(0,weights.clean-9*d('clean')),
-    a.study===b.study?weights.study:weights.study/2,
+    a.study===b.study||shareStudy(a,b)?weights.study:weights.study/2,
     Math.max(0,weights.social-4*d('social')),
     Math.min(weights.interest,same.length*5),
     Math.max(0,weights.air-5*Math.abs(airOf(a)-airOf(b))),
@@ -62,7 +74,7 @@ export function gapsOf(group){
   if(d('sleep')>=2)out.push('作息差 '+d('sleep')+' 档（'+a.sleep+' / '+b.sleep+'）')
   if(d('air')>=1)out.push('空调偏好'+(d('air')===2?'相反':'不同')+'（'+(a.air||'适中')+' / '+(b.air||'适中')+'）')
   if(d('clean')>=1)out.push('卫生频率不同（'+a.clean+' / '+b.clean+'）')
-  if(a.study!==b.study)out.push('学习地点不同（'+a.study+' / '+b.study+'）')
+  if(!(a.study===b.study||shareStudy(a,b)))out.push('学习地点不同（'+(studies(a).join('、')||'未填')+' / '+(studies(b).join('、')||'未填')+'）')
   return out.slice(0,3)
 }
 export function summary(group){
@@ -83,7 +95,8 @@ export function summary(group){
   else facts.push('作息有差异，建议先约定熄灯时间')
   if(same('clean'))facts.push('大家都偏好'+group[0].clean+'打扫')
   else facts.push('打扫频率不完全相同，可以一起定个值日表')
-  if(same('study'))facts.push('大家都喜欢在'+group[0].study+'学习')
+  const commonStudy=studies(group[0]).filter(v=>group.every(a=>studies(a).includes(v)))
+ if(commonStudy.length)facts.push('大家都喜欢在'+commonStudy.join('、')+'学习')
   if(!same('air'))facts.push('空调偏好不同，入住前先约定温度')
   if(scores[6]<0)facts.push('有需要彼此协商的生活习惯，入住前可以再聊聊')
   return {score:st.score,min:st.min,mean:st.mean,weak:st.weak,gaps:gapsOf(group),facts,scores}
@@ -96,6 +109,42 @@ export function check(p,r,members,options={}){
   return ''
 }
 export const roomPeople=(s,r)=>r.ids.map(id=>s.people[id])
+/* 床位：person.bed 为房内床号（1..cap）。老数据没有床号时由 assignBeds 补齐，
+   所以渲染层可以随时依赖“已占床号”而不必关心数据从哪来。 */
+export const usedBeds=(s,r)=>{
+ const set=new Set()
+ for(const id of r.ids){const q=s.people[id];if(q&&Number.isInteger(q.bed))set.add(q.bed)}
+ return set
+}
+// want 合法且空着就用它，否则退到最小的空床；满房返回 null。
+export const nextBed=(s,r,want)=>{
+ const used=usedBeds(s,r)
+ if(Number.isInteger(want)&&want>=1&&want<=r.cap&&!used.has(want))return want
+ for(let i=1;i<=r.cap;i++)if(!used.has(i))return i
+ return null
+}
+export const assignBeds=s=>{
+ for(const r of Object.values(s.rooms)){
+  const taken=new Set()
+  // 第一遍：保留合法且没被抢的床号，其他人先置空（含 polish 换房后产生的重复）。
+  for(const id of r.ids){
+   const q=s.people[id]
+   if(!q)continue
+   if(Number.isInteger(q.bed)&&q.bed>=1&&q.bed<=r.cap&&!taken.has(q.bed))taken.add(q.bed)
+   else q.bed=null
+  }
+  // 第二遍：把空出来的位置按最小床号补齐。
+  for(const id of r.ids){
+   const q=s.people[id]
+   if(!q||Number.isInteger(q.bed))continue
+   let b=1
+   while(b<=r.cap&&taken.has(b))b++
+   if(b>r.cap){q.bed=null;continue}
+   q.bed=b;taken.add(b)
+  }
+ }
+ return s
+}
 // 排序核心独立出来，便于 plan 只在候选子集上排序，避免每轮全量 o(n log n)。
 function rankOn(s,p,list,cross=false){
  return list.map(r=>{
@@ -140,7 +189,7 @@ export function plan(state){
  }
  let pending=Object.values(people).filter(p=>!p.room&&!p.locked)
  const original=new Set(pending.map(p=>p.id))
- const place=(p,r)=>{p.room=r.id;r.ids.push(p.id)}
+ const place=(p,r)=>{p.room=r.id;p.bed=nextBed(s,r);r.ids.push(p.id)}
  const detach=p=>{const r=s.rooms[p.room];r.ids.splice(r.ids.indexOf(p.id),1);p.room=null}
  const eligible=p=>{
    const byBuilding=groups.get(p.school)
@@ -180,6 +229,7 @@ export function plan(state){
  s.pending=missed
  s.closed=true
  for(const p of Object.values(people))if(original.has(p.id)){p.mode='B';p.listed=false}
+ assignBeds(s)
  validate(s)
  return s
 }
@@ -187,8 +237,13 @@ export function validate(s){
  const used=new Set()
  for(const r of Object.values(s.rooms)){
    const group=[]
+   const beds=new Set()
    for(const p of roomPeople(s,r)){
      if(!p||used.has(p.id)||p.room!==r.id||check(p,r,group,s.config))throw Error('床位校验未通过')
+     if(Number.isInteger(p.bed)){
+       if(p.bed<1||p.bed>r.cap||beds.has(p.bed))throw Error('床位号校验未通过')
+       beds.add(p.bed)
+     }
      group.push(p);used.add(p.id)
    }
  }
@@ -250,6 +305,7 @@ export function seed(cap=4,perFloor=6,tight=false){
   s.people[r.ids[0]].post={game,time,role}
  }
  Object.assign(s.people[s.rooms['7-301'].ids[0]],{post:{game:'篮球',time:'周六下午',role:'后卫'}})
+ assignBeds(s)
  validate(s)
  return s
 }
@@ -277,6 +333,7 @@ export function campusState(schoolId='ZTBU',opts={}){
    }
  }
  addApplicants(s,anchor,config.schoolId)
+ assignBeds(s)
  validate(s)
  return s
 }

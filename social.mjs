@@ -39,7 +39,8 @@ export function publicCard(person, viewer) {
     likes,
     commonLikes: shared,
     overlapText: shared.length ? '你们都喜欢' + shared.join('、') : '',
-    tags: person.visible ? [person.sleep + ' 睡', person.clean + '打扫', person.study, person.social].filter(Boolean) : [],
+    // study 是多选数组，标签要拆成多个；老数据是字符串时也一样能显示。
+    tags: person.visible ? [person.sleep + ' 睡', person.clean + '打扫', ...(Array.isArray(person.study) ? person.study : person.study ? [person.study] : []), person.social].filter(Boolean) : [],
   }
 }
 

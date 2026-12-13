@@ -46,3 +46,49 @@
 .soc-board h3{font-size:14px;margin:0 0 6px;color:#1b5e56}
 .soc-pill{display:inline-block;font-size:12px;background:#f1f4f4;color:#5a7472;border-radius:6px;padding:2px 8px;margin:0 4px 4px 0}
 .soc-news-root{font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+
+/* ---------- 私聊：微信 / QQ 风格会话窗 ---------- */
+/* 灰底 + 白/绿气泡 + 方形圆角头像 + 居中时间条 + 底部固定输入，改动只在社交组件内，不动主面板。 */
+.wx-shell{display:flex;flex-direction:column;border:1px solid #e3e8e7;border-radius:14px;overflow:hidden;background:#ededed}
+.wx-head{display:flex;align-items:center;gap:8px;padding:9px 11px;background:#f7f7f7;border-bottom:1px solid #e5e5e5}
+.wx-head strong{font-size:14px;color:#1d2a2c}
+.wx-head small{margin-left:auto;font-size:11px;color:#8b9a98}
+.wx-back{border:0;background:transparent;color:#147d74;font:inherit;font-size:13px;padding:2px 4px;cursor:pointer;border-radius:6px}
+.wx-back:hover{background:#e4f2ef}
+.wx-back:focus-visible{outline:2px solid #147d74;outline-offset:1px}
+.wx-list{flex:1;min-height:min(46vh,320px);max-height:min(64vh,500px);overflow-y:auto;padding:12px 11px;display:flex;flex-direction:column;gap:11px;background:#ededed;scrollbar-width:thin}
+.wx-time{align-self:center;font-size:11px;color:#fff;background:#c9cfce;padding:2px 9px;border-radius:10px;letter-spacing:.02em}
+.wx-row{display:flex;gap:8px;align-items:flex-start;max-width:100%}
+.wx-row.mine{justify-content:flex-end}
+.wx-av{flex:0 0 auto;width:32px;height:32px;border-radius:7px;display:grid;place-items:center;font-size:13px;font-weight:600;color:#fff;background:#7fa8a1;user-select:none}
+.wx-av.mine{background:#2f7d6e}
+.wx-main{display:flex;flex-direction:column;gap:3px;max-width:76%;min-width:0}
+.wx-row.mine .wx-main{align-items:flex-end}
+.wx-name{font-size:11px;color:#7c8b89;padding-left:2px}
+.wx-bubble{position:relative;background:#fff;border-radius:9px;padding:8px 11px;font-size:14px;line-height:1.6;color:#1a2224;word-break:break-word;box-shadow:0 1px 2px rgba(23,60,55,.06)}
+.wx-row.mine .wx-bubble{background:#95ec69;color:#141f1c;box-shadow:0 1px 2px rgba(23,60,55,.08)}
+.wx-row.other .wx-bubble::before{content:"";position:absolute;left:-5px;top:12px;border:6px solid transparent;border-left:0;border-right-color:#fff}
+.wx-row.mine .wx-bubble::before{content:"";position:absolute;right:-5px;top:12px;border:6px solid transparent;border-right:0;border-left-color:#95ec69}
+.wx-form{display:flex;gap:8px;padding:9px 10px;background:#f7f7f7;border-top:1px solid #e3e3e3}
+.wx-input{flex:1;min-width:0;border:1px solid #dcdfde;border-radius:8px;padding:9px 11px;font:inherit;font-size:14px;background:#fff;color:#1a2224}
+.wx-input:focus{outline:2px solid #147d74;outline-offset:-1px;border-color:#147d74}
+.wx-send{border:0;border-radius:8px;padding:0 16px;background:#07c160;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+.wx-send:hover{background:#06ad56}
+.wx-send:focus-visible{outline:2px solid #075e3a;outline-offset:2px}
+/* 夜间主题：灰底转深，他人的白气泡转墨绿，自己的绿色气泡保留但降亮度 */
+body.night .wx-shell{border-color:#2a4a45;background:#16211f}
+body.night .wx-head{background:#1b2a27;border-bottom-color:#2a4a45}
+body.night .wx-head strong{color:#dceee9}
+body.night .wx-list{background:#16211f}
+body.night .wx-time{background:#2c3c39;color:#cfded9}
+body.night .wx-bubble{background:#233531;color:#e6f1ee;box-shadow:none}
+body.night .wx-row.mine .wx-bubble{background:#3f8f5c;color:#f2fff8}
+body.night .wx-row.other .wx-bubble::before{border-right-color:#233531}
+body.night .wx-row.mine .wx-bubble::before{border-left-color:#3f8f5c}
+body.night .wx-form{background:#1b2a27;border-top-color:#2a4a45}
+body.night .wx-input{background:#233531;border-color:#33504b;color:#e6f1ee}
+@media(max-width:800px){
+ .wx-list{max-height:52vh;min-height:220px}
+ .wx-main{max-width:82%}
+ .wx-head small{display:none}
+}

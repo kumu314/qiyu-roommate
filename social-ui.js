@@ -76,8 +76,12 @@ export function mountSocial(host, ctx) {
       btn.type = 'button'
       btn.disabled = !canChat
       btn.onclick = () => ctx.run('dmOpen', { peerId: c.id }, (j) => {
-        threadId = j.threadId || j.open
-        if (threadId) ctx.navigate('social', threadId) || renderThread()
+        // 服务端把会话 id 放在响应顶层 open，业务数据在 data 里，两处都兼容。
+        const r = (j && j.data) || {}
+        threadId = (j && (j.open || j.threadId)) || r.threadId || r.open || ''
+        if (!threadId) return
+        // 延后一拍：外层 run 的 waiting 还没复位，立刻再发请求会被“正在更新”挡掉。
+        setTimeout(() => { ctx.navigate('social', threadId); renderThread() }, 0)
       })
       card.appendChild(btn)
       list.appendChild(card)
@@ -104,29 +108,69 @@ export function mountSocial(host, ctx) {
     })
   }
 
+  // 私聊：按微信/QQ 的习惯排——对方在左、自己在右、气泡贴边、时间居中、输入条固定在底部。
+  const fmtTime = (ts) => {
+    const d = new Date(ts)
+    const now = new Date()
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+    const sameDay = d.toDateString() === now.toDateString()
+    if (sameDay) return hm
+    const yesterday = new Date(now.getTime() - 86400000)
+    if (d.toDateString() === yesterday.toDateString()) return '昨天 ' + hm
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm
+  }
+
   function renderThread() {
     body.replaceChildren()
     if (!threadId) { renderChats(); return }
     const t = (data().thread && data().thread.id === threadId) ? data().thread : null
     if (!t) {
-      ctx.run('socialThread', { threadId }, () => renderThread())
       body.appendChild(el('p', 'soc-empty', '正在加载会话…'))
+      // 同样延后一拍，等外层 action 结束再拉会话，否则会被 waiting 挡住
+      setTimeout(() => ctx.run('socialThread', { threadId }, () => renderThread()), 0)
       return
     }
-    const box = el('div', 'soc-msgs')
+    const me = ctx.state.me || {}
+    const shell = el('div', 'wx-shell')
+
+    const head = el('div', 'wx-head')
+    const title = el('strong', '', t.title || '私聊')
+    const sub = el('small', '', '仅双方可见 · 本机演示')
+    const backBar = el('button', 'wx-back', '‹ 会话')
+    backBar.type = 'button'
+    backBar.onclick = () => { threadId = ''; select('chats') }
+    head.append(backBar, title, sub)
+    shell.appendChild(head)
+
+    const list = el('div', 'wx-list')
+    if (!t.messages.length) list.appendChild(el('p', 'soc-empty', '还没有消息，打个招呼吧'))
+    let lastTs = 0
     t.messages.forEach((m) => {
-      const mine = m.author === ctx.state.me?.id || m.author === ctx.state.me
-      const row = el('div', 'soc-msg ' + (mine ? 'mine' : ''))
-      row.appendChild(el('span', 'soc-who', esc(m.name)))
-      row.appendChild(el('p', 'soc-bubble', m.body))
-      box.appendChild(row)
+      const mine = m.author === me.id || m.author === me
+      const ts = m.time ? new Date(m.time).getTime() : 0
+      if (ts && (!lastTs || ts - lastTs > 5 * 60 * 1000)) list.appendChild(el('div', 'wx-time', fmtTime(ts)))
+      if (ts) lastTs = ts
+      const row = el('div', 'wx-row ' + (mine ? 'mine' : 'other'))
+      const av = el('span', 'wx-av' + (mine ? ' mine' : ''))
+      av.textContent = String((mine ? me.name : m.name) || '?').slice(-1)
+      const main = el('div', 'wx-main')
+      if (!mine) main.appendChild(el('span', 'wx-name', m.name || '同学'))
+      const bubble = el('div', 'wx-bubble')
+      bubble.textContent = m.body
+      main.appendChild(bubble)
+      // 头像放在气泡外侧，自己的靠右，符合微信的视线方向
+      if (mine) row.append(main, av)
+      else row.append(av, main)
+      list.appendChild(row)
     })
-    body.appendChild(box)
-    const form = el('form', 'soc-form')
-    const input = el('input', 'soc-input')
-    input.placeholder = '说点什么…'
+    shell.appendChild(list)
+
+    const form = el('form', 'wx-form')
+    const input = el('input', 'wx-input')
+    input.placeholder = '发消息…'
     input.maxLength = 300
-    const send = el('button', 'soc-send', '发送')
+    input.setAttribute('aria-label', '输入消息')
+    const send = el('button', 'wx-send', '发送')
     send.type = 'submit'
     form.append(input, send)
     form.onsubmit = (ev) => {
@@ -135,7 +179,11 @@ export function mountSocial(host, ctx) {
       if (!bodyText) return
       ctx.run('dmSend', { threadId, body: bodyText }, () => { input.value = ''; renderThread() })
     }
-    body.appendChild(form)
+    shell.appendChild(form)
+    body.appendChild(shell)
+    // 进来先看到最新一条，输入框直接可用，少一步点击
+    list.scrollTop = list.scrollHeight
+    input.focus()
   }
 
   function renderNews() {
@@ -164,7 +212,7 @@ export function mountSocial(host, ctx) {
   function renderNegotiations() {
     body.replaceChildren()
     const list = data().negotiations || []
-    if (!list.length) body.appendChild(el('p', 'soc-empty', '暂无寝室协商'))
+    if (!list.length) body.appendChild(el('p', 'soc-empty', '暂无寝室公告'))
     list.forEach((c) => {
       const row = el('div', 'soc-neg')
       row.innerHTML = `<strong>寝室 ${esc(c.room)}</strong><small>${c.count} 条消息${c.request ? ' · 待授权' : ''}</small>`
@@ -179,7 +227,7 @@ export function mountSocial(host, ctx) {
   }
 
   const views = { plaza: renderPlaza, chats: renderChats, thread: renderThread, news: renderNews, negotiations: renderNegotiations }
-  const order = [['plaza', '广场'], ['news', '校闻'], ['chats', '私聊'], ['negotiations', '寝室协商']]
+  const order = [['plaza', '广场'], ['news', '校闻'], ['chats', '私聊'], ['negotiations', '寝室公告']]
   const buttons = {}
   function select(next) {
     tab = next
