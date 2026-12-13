@@ -213,6 +213,14 @@ export const AGENT_SCENES={
  match:'你是新生寝室社交助手。只依据提供的公开偏好事实，写两句温暖简短的中文，建议从谁开始认识。禁止添加姓名、学号、宿舍号、数值、隐私或虚构内容。只返回正文。'
 }
 export const agentSystem=scene=>AGENT_SCENES[scene]||AGENT_SCENES.general
+/* 无密钥或模型失败时的场景化兜底：给出可操作的建议，而不是一句“暂时无法回答”。
+   来源仍标为“规则说明”，不伪装成模型输出，也不编造事实。 */
+export const AGENT_FALLBACK={
+ general:'我暂时连不上大模型（未配置密钥），先给通用建议：选房优先看作息、卫生与空调偏好是否接近，再看兴趣有没有交集；想认识同好，用「找合拍同学」按共同兴趣找人。',
+ room:'从公开偏好看，优先选作息接近、卫生习惯一致、空调偏好相同的房间。室友相处是否舒服，比房间朝向更影响日常。',
+ social:'破冰可以从共同兴趣开始：聊聊最近在追的剧、常去的球场或自习室；不确定找谁，就用「找合拍同学」，它按公开偏好列出契合度高的人。',
+ match:'已按公开偏好找到合拍同学，可以从共同兴趣聊起。'
+}
 /* 通用智能体接口：system 由服务端白名单给定（防注入），user 为调用方文本。
    供项目内其它智能体复用；输出经与 explain 相同的安全过滤。 */
 export async function agentReply(system,user,request=fetch){
@@ -228,7 +236,9 @@ export async function runAgent(d,request=fetch){
  assert(d.scene===undefined||Object.hasOwn(AGENT_SCENES,d.scene),'未知智能体场景')
  const text=typeof d.user==='string'?d.user.trim():''
  assert(text&&text.length<=2000,'请输入内容（不超过 2000 字）')
- return agentReply(agentSystem(d.scene),text,request)
+ const r=await agentReply(agentSystem(d.scene),text,request)
+ // 降级（无 key / 超时 / 输出不合规）时换成场景化规则建议，避免只回一句“无法回答”。
+ return r.source.startsWith('规则说明')?{...r,body:AGENT_FALLBACK[d.scene||'general']}:r
 }
 /* 合拍同学推荐：匹配列表由代码(pair)确定性算出,模型只把公开事实润色成一句温暖说明。
    推荐项 peerId 可直接用于 dmOpen；无匹配或无 key 都安全降级,不影响列表。 */
