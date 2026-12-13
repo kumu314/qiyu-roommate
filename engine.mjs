@@ -3,35 +3,90 @@ import {buildRooms,schoolConfig,v5Config} from './housing.mjs'
 export {SCHOOLS,schoolConfig} from './housing.mjs'
 export const habits=['夜间语音','烟味','宠物','常带访客','早起闹钟']
 export const interests=['篮球','游戏','阅读','跑步','摄影','音乐','电影','竞赛','旅行','绘画']
-export const fields={sleep:['22:30','23:00','23:30','00:00','00:30','01:00'],clean:['每天','每周三次','每周一次'],study:['图书馆','宿舍','自习室'],social:['喜欢安静','随和','喜欢热闹']}
+export const fields={sleep:['22:30','23:00','23:30','00:00','00:30','01:00'],clean:['每天','每周三次','每周一次'],study:['图书馆','宿舍','自习室'],social:['喜欢安静','随和','喜欢热闹'],air:['怕冷','适中','怕热']}
+// 权重合计 100：作息 32 / 卫生 24 / 空调 12 / 学习 12 / 社交 10 / 兴趣 10；介意项每处 -12。
+export const weights={sleep:32,clean:24,study:12,social:10,interest:10,air:12,mind:-12}
+// 房间分：最弱一对占 55%，整体平均占 45%；可由 config.roomAgg 覆盖。
+export const roomAgg={min:0.55,mean:0.45}
 const NAMES='安宁 沐沐 柳青 林溪 程程 初夏 知秋 可心 明月 佳一 阿青 亦然 晴晴 思齐 星星 芷晴 嘉嘉 可可 子墨 夏天 一诺 依依 云舒 雨桐 小荷 清禾 晨光 妙妙'.split(' ')
 export function conflict(a,b){
   return a.avoid.some(x=>b.does.includes(x))||b.avoid.some(x=>a.does.includes(x))
 }
+// 缺 air 的老数据按“适中”处理；idx 用 Math.max(0,...) 兜底，避免 indexOf=-1 造成档差放大。
+const idx=(k,v)=>Math.max(0,fields[k].indexOf(v))
+const airOf=p=>idx('air',p.air==null?'适中':p.air)
 export function pair(a,b){
-  const delta=k=>Math.abs(fields[k].indexOf(a[k])-fields[k].indexOf(b[k]))
+  const d=k=>Math.abs(idx(k,a[k])-idx(k,b[k]))
   const soft=a.mind.filter(x=>b.does.includes(x)).length+b.mind.filter(x=>a.does.includes(x)).length
   const same=a.likes.filter(x=>b.likes.includes(x))
-  const scores=[Math.max(0,35-8*delta('sleep')),Math.max(0,25-10*delta('clean')),a.study===b.study?15:7,15-5*delta('social'),Math.min(10,same.length*5),-soft*12]
-  return {score:Math.max(0,scores.reduce((x,y)=>x+y,0)),scores}
+  // 顺序固定 7 项：作息/卫生/学习/社交/兴趣/空调/介意项，前端标签按索引依赖。
+  const scores=[
+    Math.max(0,weights.sleep-7*d('sleep')),
+    Math.max(0,weights.clean-9*d('clean')),
+    a.study===b.study?weights.study:weights.study/2,
+    Math.max(0,weights.social-4*d('social')),
+    Math.min(weights.interest,same.length*5),
+    Math.max(0,weights.air-5*Math.abs(airOf(a)-airOf(b))),
+    weights.mind*soft,
+  ]
+  return {score:Math.max(0,Math.min(100,scores.reduce((x,y)=>x+y,0))),scores}
+}
+// 最弱的一对：min 是分数，who 是原始成员对象（只在内部用，不外泄）。
+function weakest(group){
+  let min=Infinity,who=null
+  for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+    const s=pair(group[i],group[j]).score
+    if(s<min){min=s;who=[group[i],group[j]]}
+  }
+  return {min,who}
+}
+// 房间分 = 0.55 × 最弱一对 + 0.45 × 平均；weak 只输出 id/name。
+export function roomStats(group){
+  if(group.length<2)return {score:null,min:null,mean:null,count:0,weak:null}
+  let sum=0,count=0
+  for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+    sum+=pair(group[i],group[j]).score;count++
+  }
+  const mean=sum/count
+  const {min,who}=weakest(group)
+  return {score:Math.round(roomAgg.min*min+roomAgg.mean*mean),min,mean:Math.round(mean*10)/10,count,
+    weak:who.map(p=>({id:p.id,name:p.name}))}
+}
+// gaps 只描述可公开偏好差异，绝不引用 does/avoid/mind，最多 3 条。
+export function gapsOf(group){
+  const {who}=weakest(group)
+  if(!who)return []
+  const [a,b]=who
+  const d=k=>Math.abs(idx(k,a[k])-idx(k,b[k]))
+  const out=[]
+  if(d('sleep')>=2)out.push('作息差 '+d('sleep')+' 档（'+a.sleep+' / '+b.sleep+'）')
+  if(d('air')>=1)out.push('空调偏好'+(d('air')===2?'相反':'不同')+'（'+(a.air||'适中')+' / '+(b.air||'适中')+'）')
+  if(d('clean')>=1)out.push('卫生频率不同（'+a.clean+' / '+b.clean+'）')
+  if(a.study!==b.study)out.push('学习地点不同（'+a.study+' / '+b.study+'）')
+  return out.slice(0,3)
 }
 export function summary(group){
-  if(group.length<2)return {score:null,facts:['暂时没有其他室友，等待新成员加入'],scores:[]}
-  let count=0,total=0,parts=[0,0,0,0,0,0]
+  if(group.length<2)return {score:null,min:null,mean:null,weak:null,gaps:[],facts:['暂时没有其他室友，等待新成员加入'],scores:[]}
+  if(group.some(p=>p.visible===false))return {score:null,min:null,mean:null,weak:null,gaps:[],scores:[],
+    facts:['分组符合硬性约束，部分成员未公开偏好，建议先协商作息与卫生安排']}
+  const st=roomStats(group)
+  const parts=Array(7).fill(0)
+  let pairs=0
   group.forEach((a,i)=>group.slice(i+1).forEach(b=>{
-    const p=pair(a,b);count++;total+=p.score;p.scores.forEach((x,j)=>parts[j]+=x)
+    const p=pair(a,b);pairs++;p.scores.forEach((x,k)=>parts[k]+=x)
   }))
-  if(group.some(p=>p.visible===false))return {score:Math.round(total/count),facts:['分组符合硬性约束，部分成员未公开偏好，建议先协商作息与卫生安排'],scores:[]}
+  const scores=parts.map(x=>Math.round(x/pairs*10)/10)
   const same=k=>group.every(a=>a[k]===group[0][k])
   const facts=[]
   if(same('sleep'))facts.push('大家都习惯在 '+group[0].sleep+' 左右入睡')
-  else if(parts[0]/count>=27)facts.push('大家的入睡时间比较接近')
+  else if(scores[0]>=27)facts.push('大家的入睡时间比较接近')
   else facts.push('作息有差异，建议先约定熄灯时间')
   if(same('clean'))facts.push('大家都偏好'+group[0].clean+'打扫')
   else facts.push('打扫频率不完全相同，可以一起定个值日表')
   if(same('study'))facts.push('大家都喜欢在'+group[0].study+'学习')
-  if(parts[5]<0)facts.push('有需要彼此协商的生活习惯，入住前可以再聊聊')
-  return {score:Math.round(total/count),scores:parts.map(x=>Math.round(x/count*10)/10),facts}
+  if(!same('air'))facts.push('空调偏好不同，入住前先约定温度')
+  if(scores[6]<0)facts.push('有需要彼此协商的生活习惯，入住前可以再聊聊')
+  return {score:st.score,min:st.min,mean:st.mean,weak:st.weak,gaps:gapsOf(group),facts,scores}
 }
 export function check(p,r,members,options={}){
   if(p.school!==r.school||p.sex!==r.sex)return '分组不符'
@@ -83,7 +138,7 @@ export function plan(state){
    if(!byBuilding.has(r.building))byBuilding.set(r.building,[])
    byBuilding.get(r.building).push(r)
  }
- let pending=Object.values(people).filter(p=>!p.room)
+ let pending=Object.values(people).filter(p=>!p.room&&!p.locked)
  const original=new Set(pending.map(p=>p.id))
  const place=(p,r)=>{p.room=r.id;r.ids.push(p.id)}
  const detach=p=>{const r=s.rooms[p.room];r.ids.splice(r.ids.indexOf(p.id),1);p.room=null}
@@ -144,7 +199,7 @@ export function validate(s){
 }
 function makeStudent(s,id,name,n=0,building=7,school='ZTBU',sex='女'){
   const at=k=>fields[k][n%fields[k].length]
-  return s.people[id]={id,name,school,sex,building,room:null,mode:'B',sleep:at('sleep'),clean:at('clean'),study:at('study'),social:at('social'),likes:[interests[n%10],interests[(n+3)%10]],does:[],avoid:[],mind:[],listed:false,intro:'',visible:true,shared:[],pet:0}
+  return s.people[id]={id,name,school,sex,building,room:null,mode:'B',sleep:at('sleep'),clean:at('clean'),study:at('study'),social:at('social'),air:at('air'),likes:[interests[n%10],interests[(n+3)%10]],does:[],avoid:[],mind:[],listed:false,intro:'',visible:true,shared:[],pet:0}
 }
 const demoList=[
  ['lin','小林','想找作息规律的室友，下课一起去球场吧。',['篮球','阅读']],
@@ -227,3 +282,64 @@ export function campusState(schoolId='ZTBU',opts={}){
 }
 // 两校样例各成独立状态，学校字段不同，任何跨校查询都会被 check 拒绝。
 export function demoSchools(){return [campusState('ZTBU'),campusState('DEMO')]}
+
+/* ---------- T2 局部搜索：分配后在硬规则内小幅交换，提升最弱一环 ---------- */
+const shuffle=(list,rand)=>{for(let i=list.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list}
+export const isLocked=p=>p.locked===true
+// config.roomAgg 可覆盖默认聚合权重；脏配置（非有限数）回退默认，避免算崩。
+export function aggOf(config){
+  const a=config&&config.roomAgg
+  return a&&Number.isFinite(a.min)&&Number.isFinite(a.mean)?a:roomAgg
+}
+export function scoreOf(config,group){
+  if(group.length<2)return null
+  const {min,mean}=roomStats(group),a=aggOf(config)
+  return Math.round(a.min*min+a.mean*mean)
+}
+// 原地修改 state，只交换未锁定成员；硬规则（同校/同性/同楼/容量/强禁区）一条不破。
+// rand 可注入以便测试幂等；默认 Math.random。不在 plan() 内调用，由 server finish 流程调用。
+export function polish(state,{budgetMs=300,maxRounds=40,threshold=2,sample=20,rand=Math.random}={}){
+  const t0=performance.now()
+  const s=state,rooms=Object.values(s.rooms).filter(r=>r.ids.length>=1)
+  const groupOf=r=>r.ids.map(id=>s.people[id])
+  const swapIn=(r,outId,inP)=>{const i=r.ids.indexOf(outId);r.ids[i]=inP.id;inP.room=r.id}
+  let swaps=0,rounds=0,exhaustive=false
+  while(rounds<maxRounds){
+    if(performance.now()-t0>=budgetMs)break
+    rounds++
+    let changed=false
+    const pool=shuffle(rooms.slice(),rand)
+    for(const ra of pool){
+      if(performance.now()-t0>=budgetMs)break
+      let ga=groupOf(ra)
+      let baseA=roomStats(ga).score
+      for(const p of ga.filter(x=>!x.locked)){
+        if(performance.now()-t0>=budgetMs)break
+        if(p.room!==ra.id)continue
+        const pool2=shuffle(rooms.filter(r=>r!==ra&&r.school===ra.school&&r.sex===ra.sex&&(s.config.cross||r.building===ra.building)),rand)
+        const targets=exhaustive?pool2:pool2.slice(0,sample)
+        for(const rb of targets){
+          const gb=groupOf(rb)
+          const q=gb[Math.floor(rand()*gb.length)]
+          if(!q||q.locked)continue
+          if(conflict(p,q))continue
+          const nextA=ga.filter(x=>x.id!==p.id).concat(q)
+          const nextB=gb.filter(x=>x.id!==q.id).concat(p)
+          if(nextA.length>ra.cap||nextB.length>rb.cap)continue
+          if(!nextA.every(m=>!check(m,ra,nextA.filter(x=>x!==m),s.config)))continue
+          if(!nextB.every(m=>!check(m,rb,nextB.filter(x=>x!==m),s.config)))continue
+          const gain=roomStats(nextA).score+roomStats(nextB).score-baseA-roomStats(gb).score
+          if(gain<threshold)continue
+          swapIn(ra,p.id,q);swapIn(rb,q.id,p);swaps++;changed=true
+          ga=groupOf(ra);baseA=roomStats(ga).score
+          break
+        }
+      }
+    }
+    if(changed)continue
+    // 抽样轮没找到改进不代表收敛：再跑一轮全量房对，确保幂等。
+    if(exhaustive)break
+    exhaustive=true
+  }
+  return {swaps,rounds,ms:Math.round(performance.now()-t0)}
+}

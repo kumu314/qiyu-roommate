@@ -5,7 +5,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState} from './engine.mjs'
+import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 Object.assign(files,{'/admin':'admin.html','/admin-ui.js':'admin-ui.js','/admin.css':'admin.css'})
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
@@ -24,12 +24,13 @@ function fullCampus(){return withAdmin(seedSocial(campusState('ZTBU')))}
 const text=(x,len=100)=>{assert(typeof x==='string'&&x.trim().length<=len);return x.trim()}
 const opts=(v,choices)=>{assert(Array.isArray(v)&&v.length<=choices.length&&v.every(x=>choices.includes(x)));return [...new Set(v)]}
 function profile(p,d){
- for(const [k,vals] of Object.entries(fields)){assert(vals.includes(d[k]));p[k]=d[k]}
+ // air 从主循环豁免：老请求/老数据不带 air 时不报错，缺失按“适中”兜底（与代码层口径一致）。
+ for(const [k,vals] of Object.entries(fields)){if(k==='air')continue;assert(vals.includes(d[k]));p[k]=d[k]}
  for(const k of ['does','avoid','mind','likes'])p[k]=opts(d[k],k==='likes'?interests:habits)
  assert(!p.avoid.some(x=>p.mind.includes(x)),'同一项不能既是强禁区又是介意项')
  p.intro=text(d.intro,72);p.visible=!!d.visible
- /* T3 空调：白名单校验并保存；fields 尚未含 air 时也能演示，T1 把它并入 fields 后此段自动冗余无害。 */
  if(d.air!==undefined){assert(['怕冷','适中','怕热'].includes(d.air),'空调偏好只能是怕冷/适中/怕热');p.air=d.air}
+ else p.air=p.air||'适中'
 }
 function join(s,p,id){
  const r=s.rooms[id];assert(r,'房间不存在')
@@ -74,7 +75,12 @@ function apply(s,p,a,d){
     s.config.cross=!!d.cross;s.config.single=!!d.single
     assert([0,1,5,10,30,60].includes(d.minutes))
     s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0;break
-  case 'finish':return plan(s)
+  case 'finish':{
+    const out=plan(s)
+    // 分配后局部搜索：只在硬规则内交换 B 类成员，提升最弱一环；带时间预算保护，A 类锁定床位不动。
+    polish(out,{budgetMs:300})
+    return out
+  }
   case 'save':
     profile(p,d)
     if(p.room)assert(!check(p,s.rooms[p.room],roomPeople(s,s.rooms[p.room]).filter(x=>x!==p)),'与当前寝室有强禁区冲突，请先退房再修改')
