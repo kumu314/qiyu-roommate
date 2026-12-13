@@ -300,46 +300,94 @@ export function scoreOf(config,group){
 // rand 可注入以便测试幂等；默认 Math.random。不在 plan() 内调用，由 server finish 流程调用。
 export function polish(state,{budgetMs=300,maxRounds=40,threshold=2,sample=20,rand=Math.random}={}){
   const t0=performance.now()
-  const s=state,rooms=Object.values(s.rooms).filter(r=>r.ids.length>=1)
-  const groupOf=r=>r.ids.map(id=>s.people[id])
-  const swapIn=(r,outId,inP)=>{const i=r.ids.indexOf(outId);r.ids[i]=inP.id;inP.room=r.id}
-  let swaps=0,rounds=0,exhaustive=false
-  while(rounds<maxRounds){
-    if(performance.now()-t0>=budgetMs)break
+  const {people,rooms}=state
+  const movable=Object.values(people).filter(p=>p.room&&p.locked!==true)
+  if(movable.length<2)return {swaps:0,rounds:0,ms:Math.round(performance.now()-t0)}
+  // 配对分矩阵：pair() 为纯函数，polish 期间偏好不变，一次性缓存两两分数。
+  // 房间分聚合与 roomStats 一致（0.55×最弱一对 + 0.45×平均），若 roomStats 改动权重需同步。
+  const all=Object.values(people),n=all.length
+  const pos=new Map(),mx=new Uint8Array(n*n)
+  all.forEach((p,i)=>pos.set(p.id,i))
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const v=pair(all[i],all[j]).score
+    mx[i*n+j]=v;mx[j*n+i]=v
+  }
+  const roomScore=ix=>{
+    let sum=0,min=255,count=0
+    for(let i=0;i<ix.length;i++)for(let j=i+1;j<ix.length;j++){
+      const v=mx[ix[i]*n+ix[j]]
+      count++;sum+=v
+      if(v<min)min=v
+    }
+    return count?Math.round(0.55*min+0.45*sum/count):null
+  }
+  const scoreCache=new Map()
+  const scoreOf=r=>{
+    let v=scoreCache.get(r.id)
+    if(v===undefined){v=roomScore(r.ids.map(id=>pos.get(id)))??0;scoreCache.set(r.id,v)}
+    return v
+  }
+  const randN=n=>rand()*n|0
+  const over=()=>performance.now()-t0>=budgetMs
+  // 交换可行性：房级约束（校/性别/楼栋/容量）先过滤，再扫两房全部成员的强禁区，
+  // 与 check() 硬规则逐条一致；收益不足 threshold 不换。只改 r.ids 与 p.room/q.room。
+  const trySwap=(p,q)=>{
+    if(q===p||q.room===p.room)return false
+    const rA=rooms[p.room],rB=rooms[q.room]
+    if(rA.school!==rB.school||rA.sex!==rB.sex)return false
+    if(state.config.cross!==true&&rA.building!==rB.building)return false
+    const iA=[]
+    for(const id of rA.ids){
+      if(id===p.id)continue
+      const o=people[id]
+      if(o.avoid.some(x=>q.does.includes(x))||q.avoid.some(x=>o.does.includes(x)))return false
+      iA.push(pos.get(id))
+    }
+    iA.push(pos.get(q.id))
+    const iB=[]
+    for(const id of rB.ids){
+      if(id===q.id)continue
+      const o=people[id]
+      if(o.avoid.some(x=>p.does.includes(x))||p.avoid.some(x=>o.does.includes(x)))return false
+      iB.push(pos.get(id))
+    }
+    iB.push(pos.get(p.id))
+    if(iA.length>rA.cap||iB.length>rB.cap)return false
+    const a2=roomScore(iA)??0,b2=roomScore(iB)??0
+    if(a2+b2-scoreOf(rA)-scoreOf(rB)<threshold)return false
+    rA.ids=rA.ids.filter(id=>id!==p.id);rA.ids.push(q.id)
+    rB.ids=rB.ids.filter(id=>id!==q.id);rB.ids.push(p.id)
+    p.room=rB.id;q.room=rA.id
+    scoreCache.set(rA.id,a2);scoreCache.set(rB.id,b2)
+    return true
+  }
+  let swaps=0,rounds=0
+  // 阶段一：随机采样探索（限时 60% 预算，把时间留给确定性收敛全扫）
+  const phase1=t0+budgetMs*0.6
+  while(rounds<maxRounds&&performance.now()<phase1){
     rounds++
-    let changed=false
-    const pool=shuffle(rooms.slice(),rand)
-    for(const ra of pool){
-      if(performance.now()-t0>=budgetMs)break
-      let ga=groupOf(ra)
-      let baseA=roomStats(ga).score
-      for(const p of ga.filter(x=>!x.locked)){
-        if(performance.now()-t0>=budgetMs)break
-        if(p.room!==ra.id)continue
-        const pool2=shuffle(rooms.filter(r=>r!==ra&&r.school===ra.school&&r.sex===ra.sex&&(s.config.cross||r.building===ra.building)),rand)
-        const targets=exhaustive?pool2:pool2.slice(0,sample)
-        for(const rb of targets){
-          const gb=groupOf(rb)
-          const q=gb[Math.floor(rand()*gb.length)]
-          if(!q||q.locked)continue
-          if(conflict(p,q))continue
-          const nextA=ga.filter(x=>x.id!==p.id).concat(q)
-          const nextB=gb.filter(x=>x.id!==q.id).concat(p)
-          if(nextA.length>ra.cap||nextB.length>rb.cap)continue
-          if(!nextA.every(m=>!check(m,ra,nextA.filter(x=>x!==m),s.config)))continue
-          if(!nextB.every(m=>!check(m,rb,nextB.filter(x=>x!==m),s.config)))continue
-          const gain=roomStats(nextA).score+roomStats(nextB).score-baseA-roomStats(gb).score
-          if(gain<threshold)continue
-          swapIn(ra,p.id,q);swapIn(rb,q.id,p);swaps++;changed=true
-          ga=groupOf(ra);baseA=roomStats(ga).score
-          break
-        }
+    for(let i=movable.length-1;i>0;i--){const j=randN(i+1);const t=movable[i];movable[i]=movable[j];movable[j]=t}
+    let improved=false
+    for(const p of movable){
+      if(performance.now()>=phase1)break
+      for(let k=0;k<sample;k++){
+        if(trySwap(p,movable[randN(movable.length)])){improved=true;swaps++;break}
       }
     }
-    if(changed)continue
-    // 抽样轮没找到改进不代表收敛：再跑一轮全量房对，确保幂等。
-    if(exhaustive)break
-    exhaustive=true
+    if(!improved)break
+  }
+  // 阶段二：确定性全扫，扫到无改进即真正收敛
+  while(!over()){
+    rounds++
+    let improved=false
+    for(const p of movable){
+      if(over())break
+      for(const q of movable){
+        if(trySwap(p,q)){improved=true;swaps++;break}
+        if(over())break
+      }
+    }
+    if(!improved||over())break
   }
   return {swaps,rounds,ms:Math.round(performance.now()-t0)}
 }
