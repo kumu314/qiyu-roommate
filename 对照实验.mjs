@@ -1,6 +1,7 @@
 // 从应用目录运行 node 对照实验.mjs 。只使用合成数据，不发送网络请求。
 import {seed,fields,plan,pair,check,roomPeople,validate,interests} from './engine.mjs'
 import {strict as assert} from 'node:assert'
+import {cpus} from 'node:os'
 function rng(n){
  return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}
 }
@@ -64,8 +65,15 @@ function stats(s){
 }
 const trials=200,arm=()=>({sum:0,pairs:0,left:0,full:0,matchedSum:0})
 const results={trials,studentsPerTrial:16,placedInitially:4,random:arm(),algorithm:arm(),unresolved:[],bothFull:0,wins:0,draws:0}
+// 按实测人数、耗时和机器记录，只反映本机单机串行运算，不代表并发成绩或真实满意度。
+const measure={node:process.version,platform:process.platform,arch:process.arch,
+  cpuCount:cpus().length,startedAt:new Date().toISOString()}
+const clock=()=>Number(process.hrtime.bigint())
+let randomMs=0,algorithmMs=0
 for(let i=1;i<=trials;i++){
- const s=fixture(i),a=baseline(s,i),b=plan(s)
+ const s=fixture(i)
+ let t=clock();const a=baseline(s,i);randomMs+=clock()-t
+ t=clock();const b=plan(s);algorithmMs+=clock()-t
  for(const x of [a,b]){
   validate(x)
   for(const p of Object.values(s.people))if(p.room)assert.equal(p.room,x.people[p.id].room)
@@ -83,4 +91,9 @@ for(let i=1;i<=trials;i++){
   if(B.sum===A.sum)results.draws++
  }
 }
+Object.assign(results,{
+  measure:{...measure,students:trials*results.studentsPerTrial},
+  elapsedMs:{random:Math.round(randomMs/1e6*100)/100,algorithm:Math.round(algorithmMs/1e6*100)/100},
+  note:'本机单机串行实测耗时，房源容量不等于并发成绩，分数不代表真实满意度'
+})
 console.log(JSON.stringify(results,null,2))

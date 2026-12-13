@@ -1,0 +1,48 @@
+/* 05 李同学 · 广场 / 私聊 / 校闻组件样式；由队长加入白名单后在页面 <link> */
+.soc-root{font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#193a3d;background:#fff;border:1px solid #dce8e6;border-radius:16px;padding:14px;max-width:720px}
+.soc-tabs,.soc-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.soc-tab,.soc-chip{font:inherit;cursor:pointer;border:1px solid #cfe0dd;background:#f5faf9;color:#1b5e56;border-radius:999px;padding:5px 14px}
+.soc-tab.on,.soc-chip.on{background:#147d74;color:#fff;border-color:#147d74}
+.soc-chip{padding:3px 12px;font-size:13px}
+.soc-body{min-height:120px}
+.soc-filter{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.soc-label{color:#5a7472;font-size:13px}
+.soc-select{font:inherit;padding:5px 10px;border:1px solid #cfe0dd;border-radius:8px;background:#fff;color:#193a3d}
+.soc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.soc-card{border:1px solid #e2ecea;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#fcfefe}
+.soc-cardhead{display:flex;gap:9px;align-items:center}
+.soc-cardhead div{min-width:0;display:flex;flex-direction:column}
+.soc-cardhead strong{font-size:15px}
+.soc-cardhead small{color:#6b8180;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.soc-avatar{--av:#3457d5;width:38px;height:38px;flex:none;border-radius:50%;background:var(--av);color:#fff;display:grid;place-items:center;font-weight:700}
+.soc-tags{display:flex;flex-wrap:wrap;gap:4px}
+.soc-tag{font-size:12px;background:#e8f3f1;color:#17695f;border-radius:6px;padding:2px 7px}
+.soc-tag.soft{background:#f1f4f4;color:#5a7472}
+.soc-overlap{font-size:13px;color:#c2410c;background:#fff5ec;border-radius:8px;padding:5px 8px;font-weight:600}
+.soc-open{font:inherit;cursor:pointer;margin-top:auto;border:1px solid #147d74;color:#fff;background:#147d74;border-radius:8px;padding:6px 10px}
+.soc-open:disabled{background:#eef2f2;border-color:#d7e1e0;color:#8a9b9a;cursor:not-allowed}
+.soc-empty{color:#7c9090;padding:18px 4px;margin:0}
+.soc-thread,.soc-neg{width:100%;text-align:left;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px;border:1px solid #e2ecea;background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:8px}
+.soc-thread small,.soc-neg small{color:#6b8180}
+.soc-thread:hover,.soc-neg:hover{border-color:#147d74}
+.soc-neg{flex-direction:row;align-items:center;justify-content:space-between}
+.soc-msgs{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;padding:4px 0}
+.soc-msg{display:flex;flex-direction:column;align-items:flex-start}
+.soc-msg.mine{align-items:flex-end}
+.soc-who{font-size:12px;color:#6b8180}
+.soc-bubble{margin:0;max-width:78%;background:#f0f5f4;border-radius:10px;padding:7px 11px;word-break:break-word}
+.soc-msg.mine .soc-bubble{background:#147d74;color:#fff}
+.soc-form{display:flex;gap:8px;margin-top:10px}
+.soc-input{flex:1;font:inherit;padding:8px 10px;border:1px solid #cfe0dd;border-radius:8px}
+.soc-send{font:inherit;cursor:pointer;border:0;background:#147d74;color:#fff;border-radius:8px;padding:8px 16px}
+.soc-news{display:flex;flex-direction:column;gap:9px}
+.soc-news-card{border:1px solid #e2ecea;border-radius:11px;padding:10px 12px;background:#fff}
+.soc-news-card h4{margin:0 0 4px;font-size:15px;color:#193a3d}
+.soc-summary{margin:0;color:#435d5b;white-space:pre-wrap}
+.soc-meta{display:flex;gap:12px;flex-wrap:wrap;color:#7c9090;font-size:12px;margin-top:6px}
+.soc-source{color:#147d74;text-decoration:none}
+.soc-source:hover{text-decoration:underline}
+.soc-board{margin-top:14px;border-top:1px dashed #dce8e6;padding-top:10px}
+.soc-board h3{font-size:14px;margin:0 0 6px;color:#1b5e56}
+.soc-pill{display:inline-block;font-size:12px;background:#f1f4f4;color:#5a7472;border-radius:6px;padding:2px 8px;margin:0 4px 4px 0}
+.soc-news-root{font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
