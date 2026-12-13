@@ -65,5 +65,27 @@ export function activity(s,p,d){
   }
   return true
  }
+ // 换寝落地：协商完成（全员同意并授权查看）后由申请人确认搬入；目标床位必须为空。
+ if(a==='moveIn'){
+  const c=s.chats.find(c=>c.id===d.chat&&c.move)
+  requireThat(s.closed&&c,'换寝协商不存在')
+  requireThat(p.id===c.applicant,'只有申请人可以确认换寝')
+  requireThat(!c.moved,'换寝已完成')
+  requireThat(c.draft&&c.grants.length&&c.members.every(id=>c.consent.includes(id)),'请先完成协商并生成申请草稿')
+  const r=s.rooms[c.room]
+  requireThat(r&&r.ids.length<r.cap,'目标床位已被占用，换寝未生效')
+  requireThat(!check(p,r,roomPeople(s,r)),'目标房间已变化')
+  const old=s.rooms[p.room]
+  if(old){
+   old.ids=old.ids.filter(id=>id!==p.id)
+   for(const t of s.chats)if(t.room===old.id){
+    t.members=t.members.filter(id=>id!==p.id);t.grants=t.grants.filter(id=>id!==p.id)
+   }
+  }
+  p.room=r.id;p.mode='A';p.listed=false;r.ids.push(p.id)
+  c.moved=true;c.draft=false
+  for(const t of s.chats)if(t!==c&&t.move&&t.applicant===p.id)t.move=false
+  return true
+ }
  return false
 }

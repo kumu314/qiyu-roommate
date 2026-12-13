@@ -274,7 +274,7 @@ function campusHelper(q=''){
   if(!s.closed||!p.room)answer+='<p>已有正式床位后才能申请换寝。当前可先查看选房建议。</p>'
   else{
     const list=a.targets.slice(0,3)
-    answer+='<p class="quiet">已排除满房、空房、原寝室和强禁区冲突。以下按你的生活偏好排序。先申请查看，再向目标寝室征询意向。不会改变正式床位。</p>'
+    answer+='<p class="quiet">已排除满房、空房、原寝室和强禁区冲突。以下按你的生活偏好排序。先申请查看，再征询在寝成员意向；全员同意并授权后可确认搬入空床，目标床位须为空。</p>'
     answer+=list.map(id=>{const r=by(id);return btn('transfer','<strong>'+r.building+' 号楼 · '+r.no+'</strong><span>余 '+(r.cap-r.used)+' 床 · 发起协商</span>'+ic('right',15),'recommend',id)}).join('')||'<p>本楼没有合适的在住寝室，请联系老师协调。</p>'
   }
  }else if(requested){
@@ -307,15 +307,16 @@ function campusHelper(q=''){
  dialog.dataset.helper='yes'
 }
 function moveActions(c,own,r){
- const count=c.consent.length,agreed=c.consent.includes(my().id)
- if(!own)return '<div class="reason"><strong>换寝意向 · '+count+' / '+c.members.length+'</strong><p>意向仅用于生成待审核草稿，查看权限需单独授予。</p>'+btn('agreeMove',agreed?'撤回换寝意向':'同意换寝意向','soft wide',agreed?'off':'on')+'</div>'
+ const count=c.consent.length,agreed=c.consent.includes(my().id),free=Math.max(0,r.cap-r.used)
+ if(c.joined)return '<div class="reason"><strong>换寝已生效</strong><p>申请人已入住 '+r.no+'，原床位已释放。</p></div>'
+ if(!own)return '<div class="reason"><strong>换寝意向 · '+count+' / '+c.members.length+'</strong><p>全员同意并授权查看后，申请人可确认搬入空床；查看权限需单独授予。</p>'+btn('agreeMove',agreed?'撤回换寝意向':'同意换寝意向','soft wide',agreed?'off':'on')+'</div>'
  const ready=count===c.members.length&&r.visible
- return '<div class="reason"><strong>换寝意向 · '+count+' / '+c.members.length+'</strong><p>目标寝室全员表达意向并授权查看后可生成草稿。</p>'+(c.draft?btn('draftFile','查看申请草稿','primary wide'):ready?btn('draftMove','生成申请草稿','primary wide'):'')+'</div>'
+ return '<div class="reason"><strong>换寝意向 · '+count+' / '+c.members.length+'</strong><p>目标寝室全员表达意向并授权查看后可确认搬入，目标床位须为空。</p>'+(c.draft?(free?btn('moveIn','确认换寝 · 搬入空床','primary wide'):'<p>目标床位已被占用，暂时无法搬入。</p>')+btn('draftFile','查看申请草稿'+(free?'':'（未生效）'),'soft wide'):ready?btn('draftMove','生成申请草稿','primary wide'):'')+'</div>'
 }
 function moveDraft(c){
  if(!c?.draft||my().id!==c.applicant)return
  const old=by(my().room),target=by(c.room)
- const body=['换寝意向申请 · 模拟草稿','申请人　'+my().name,'原寝室　'+old.building+' 号楼 '+old.no,'意向寝室　'+target.building+' 号楼 '+target.no,'意向确认　'+c.consent.length+' / '+c.members.length+' 位目标寝室成员','状态　待宿管老师审核，未提交，未更改床位','用途　模拟流程，不是学校正式表格'].join('\n')
+ const body=['换寝意向申请 · 模拟草稿','申请人　'+my().name,'原寝室　'+old.building+' 号楼 '+old.no,'意向寝室　'+target.building+' 号楼 '+target.no,'意向确认　'+c.consent.length+' / '+c.members.length+' 位目标寝室成员','状态　协商已达成 · 草稿本身不改变床位，确认换寝后立即生效','用途　模拟流程，不是学校正式表格'].join('\n')
  modal('换寝申请草稿','<p style="white-space:pre-line;line-height:2">'+e(body)+'</p><a class="primary wide" href="data:text/plain;charset=utf-8,'+encodeURIComponent(body)+'" download="换寝意向-模拟草稿.txt">另存草稿</a>')
 }
 function showPets(){
@@ -506,12 +507,12 @@ function board(){
 }
 function messages(){
  const c=s.chats.find(t=>t.id===chat)
- if(!c)return heading('协商消息')+'<p class="quiet">每位申请人拥有独立的寝室群聊。</p>'+(s.chats.length?s.chats.slice().reverse().map(t=>btn('openChat',face(t.person)+'<div><strong>'+by(t.room).no+' · '+e(t.person.name)+(t.move?'的换寝意向':'的申请')+'</strong><p>'+e(t.messages.at(-1)?.body)+'</p></div>'+ic('right',15),'thread',t.id)).join(''):empty('还没有消息。进入有空床的寝室，和大家打个招呼。')+btn('tab','前往选房大厅','soft wide','lobby'))
+ if(!c)return heading('协商消息')+'<p class="quiet">每位申请人拥有独立的寝室群聊。</p>'+(s.chats.length?s.chats.slice().reverse().map(t=>btn('openChat',face(t.person)+'<div><strong>'+by(t.room).no+' · '+e(t.person.name)+(t.move?(t.moved?' · 已换寝':'的换寝意向'):'的申请')+'</strong><p>'+e(t.messages.at(-1)?.body)+'</p></div>'+ic('right',15),'thread',t.id)).join(''):empty('还没有消息。进入有空床的寝室，和大家打个招呼。')+btn('tab','前往选房大厅','soft wide','lobby'))
  const p=my(),own=c.applicant===p.id,grant=c.grants.includes(p.id),r=by(c.room),readonly=(s.closed&&!c.move)||c.joined
  const granted=c.members.filter(m=>c.grants.includes(m.id)).length
  const grantLine=own?(granted?'已获得 '+granted+' / '+c.members.length+' 位成员授权':'0 / '+c.members.length+' 位成员授权，暂时看不到寝室习惯'):(grant?'你已授权 '+e(c.person.name)+' 查看本寝室':'你还没有授权')
  const shareNote=own?'另一位申请人有独立的会话，你看不到他的消息。':'每位申请人各有独立会话与授权，彼此看不到对方的协商。'
- return `${back('threads')}${heading(r.no+' · '+e(c.person.name)+(c.move?'的换寝意向':'的申请'))}
+ return `${back('threads')}${heading(r.no+' · '+e(c.person.name)+(c.move?(c.moved?' · 已换寝':'的换寝意向'):'的申请'))}
  <div class="grantBox"><div class="row spread"><strong>本次协商 · 独立通道</strong><span class="label">${c.members.length+1} 人可见</span></div>
  <p>申请人 ${e(c.person.name)} · 在寝 ${c.members.map(q=>e(q.name)).join('、')}。${shareNote}</p>
  <p class="grantState ${granted||grant?'on':''}">${ic('lock',13)} 寝室习惯查看：${grantLine}</p></div>
@@ -783,6 +784,7 @@ document.addEventListener('click',event=>{
   case 'agreeMove':return run('agreeMove',{chat,on:v==='on'})
   case 'draftMove':return run('draftMove',{chat},()=>moveDraft(s.chats.find(c=>c.id===chat)))
   case 'draftFile':return run('draftMove',{chat},()=>moveDraft(s.chats.find(c=>c.id===chat)))
+  case 'moveIn':return run('moveIn',{chat},()=>toast('换寝完成，已搬入目标寝室'))
   case 'skin':return run('pet',{n:+v},()=>toast('小栖换了新装'))
   case 'choose':ask('确认选择 '+r.no+' 寝室？','<b>自选房间 ≠ 自选室友</b><br>每人独立占一张床，按提交成功顺序选房。聊天不锁床，也无需其他成员审批。未满床位在截止后由系统补齐。'+(p.room?'<br>本次成功后释放原床位。':''),'确认选房',()=>run('join',{id:v,agree:true},()=>{lobby(v);toast('已选定 '+r.no+' 寝室')}));return
   case 'mode':ask(v==='B'?'加入系统托管？':'改为自主选房？',v==='B'?(p.room?'当前床位将被释放。':'')+'截止时系统将按你的偏好分配床位与室友。':'截止前可以自行选房。截止时仍无床位将自动参加系统分配。','确认',()=>run('mode',{mode:v},()=>{lobby();toast('已更新选房方式')}));return
