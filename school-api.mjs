@@ -19,7 +19,7 @@ export function localOptions(argv=process.argv){
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
  return {codes}
 }
-export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,request}){
+export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,matchAnswer,request}){
  const campuses=new Map(schools.map(c=>[c.schoolId,createSchool(c)]))
  const sessions=new Map(),running=new Set()
  function rotate(session,old){
@@ -90,7 +90,7 @@ export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,
     checkInput(!running.has(who),'正在生成')
     running.add(who)
     try{
-     const result=await runAgent(d,request)
+     const result=d.scene==='match'?await matchAnswer(state,state.people[who],d,request):await runAgent(d,request)
      checkInput(sessions.get(token)===session&&c.version===d.v&&session.schoolId===id,'本轮已变更',409)
      return result
     }finally{running.delete(who)}
