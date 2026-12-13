@@ -175,6 +175,8 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   return {building:b,beds,used,need,shortfall:Math.max(0,need+used-beds),partial:list.filter(r=>r.used&&r.used<r.cap).length}
  })
  return {version,activities,me:p,fields,habits,interests,config:s.config,closed:s.closed,rooms,chats,quality,audit,ai,
+    aiModel:ai?(process.env.DEEPSEEK_MODEL||'deepseek-v4-flash'):null,
+    aiThinking:ai?process.env.DEEPSEEK_THINKING!=='off':false,
     social,news,
     preview:s.closed?[]:preview(s,p),trace:s.trace?.[p.id]||null,
     board:stats.filter(q=>q.listed&&!q.room&&q.building===p.building&&q.sex===p.sex).map(q=>card(q,p)),
@@ -183,27 +185,53 @@ export function view(s,p,version,ai=false,demo=true,threadId){
     assignedB:stats.filter(q=>q.room&&q.mode==='B').length}
 }
 /* 统一的智能体底层调用：密钥只在服务端读取，永不进前端/日志/源码。
-   返回 {source,body,ok}；无 key / 失败 / 超时都会安全降级，不抛异常。 */
-export async function agentCall(messages,request=fetch,limit=600){
- const fallback={source:'规则说明',body:'',ok:false}
+   返回 {source,body,ok,think,ms,model,reason}；无 key / 失败 / 超时都会安全降级，不抛异常。
+   reason 会原样交给前端显示，便于区分“没配密钥”“密钥无效”“额度不足”“超时”，不再一律显示规则说明。 */
+export async function agentCall(messages,request=fetch,limit=600,opts={}){
+ const fallback={source:'规则说明',body:'',ok:false,reason:'未配置密钥'}
  if(!process.env.DEEPSEEK_API_KEY||!Array.isArray(messages)||!messages.length)return fallback
+ const model=process.env.DEEPSEEK_MODEL||'deepseek-v4-flash'
+ // 思考模式默认开启：模型先推理再出结果。可用 DEEPSEEK_THINKING=off 关掉（更省钱、更快）。
+ const think=opts.think!==false&&process.env.DEEPSEEK_THINKING!=='off'
+ const t0=Date.now()
+ const ms=()=>Date.now()-t0
  try{
   const res=await request('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
-   signal:AbortSignal.timeout(9500),body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-v4-flash',messages,
-    stream:false,thinking:{type:'disabled'},max_tokens:320,temperature:0.2})})
-  const body=(await res.json()).choices?.[0]?.message?.content?.trim()
-  if(res.ok&&body&&body.length<=limit&&!/[<>]|https?:|\d{3}/.test(body))return {source:'DeepSeek',body,ok:true}
- }catch{}
- return {...fallback,source:'规则说明 · 模型暂不可用'}
+   signal:AbortSignal.timeout(think?20000:9500),body:JSON.stringify({model,messages,
+    stream:false,thinking:{type:think?'enabled':'disabled'},max_tokens:think?1600:320,temperature:0.2})})
+  const j=await res.json().catch(()=>null)
+  const msg=j?.choices?.[0]?.message||{}
+  const body=typeof msg.content==='string'?plain(msg.content):''
+  const rawThink=typeof msg.reasoning_content==='string'?msg.reasoning_content.trim():''
+  if(!res.ok)return {...fallback,reason:res.status===401?'密钥无效':res.status===402?'账户额度不足':res.status===429?'请求过于频繁':res.status?'模型返回 '+res.status:'模型未响应',status:res.status,ms:ms()}
+  if(!body)return {...fallback,reason:'模型没有返回内容',ms:ms()}
+  if(body.length>limit)return {...fallback,reason:'输出过长未采用',ms:ms()}
+  if(/[<>]|https?:|\d{3}/.test(body))return {...fallback,reason:'输出未通过安全校验',ms:ms()}
+  return {source:'DeepSeek',body,ok:true,think:brief(rawThink),ms:ms(),model}
+ }catch(err){
+  const timeout=/timeout|abort/i.test(err?.name||'')||/timeout|aborted/i.test(err?.message||'')
+  return {...fallback,reason:timeout?'模型响应超时':'网络不通，未能连上模型',ms:ms()}
+ }
+}
+/* 思考摘要只用于展示，同样过一遍安全过滤：去掉标签/链接/长数字串，压缩空白后截断。 */
+function brief(s){
+ if(!s)return ''
+ const clean=s.replace(/<[^>]*>/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/\d{3,}/g,' ').replace(/\s+/g,' ').trim()
+ return clean.length>220?clean.slice(0,220)+'…':clean
+}
+/* 模型偶发返回 Markdown 强调/标题/代码记号，前端是按纯文本渲染的，这里先规整成纯文本。
+   注意：不剥离尖括号，危险标签仍由上面的安全过滤拦下。 */
+function plain(s){
+ return s.replace(/\*\*|__|`{1,3}/g,'').replace(/^#{1,6}\s+/gm,'').replace(/^\s*[-*]\s+/gm,'· ').replace(/\n{3,}/g,'\n\n').trim()
 }
 export async function explain(facts,request=fetch){
  const fallback={source:'规则说明',body:facts.join('。')+'。'}
  if(!process.env.DEEPSEEK_API_KEY||!facts.length||facts.some(x=>x.includes('未公开偏好')||x.includes('暂时没有其他室友')))return fallback
  const r=await agentCall([
   {role:'system',content:'你是新生寝室助手。只按提供的事实写两句简短温暖的中文匹配说明。不要添加人名、编号、兴趣、数值、隐私或虚构事实。只返回正文，不要 Markdown。'},
-  {role:'user',content:JSON.stringify(facts)}],request,180)
- if(r.ok)return {source:'DeepSeek · AI 说明',body:r.body}
- return {...fallback,source:'规则说明 · 模型暂不可用'}
+  {role:'user',content:JSON.stringify(facts)}],request,180,{think:false})   // 说明文字要求快，不占用思考预算
+ if(r.ok)return {source:'DeepSeek · AI 说明',body:r.body,ms:r.ms}
+ return {...fallback,source:'规则说明 · 模型暂不可用',reason:r.reason}
 }
 /* 智能体场景：调用方只能选场景名，system 提示词固定在服务端，防止提示词注入。 */
 export const AGENT_SCENES={
@@ -220,7 +248,8 @@ export async function agentReply(system,user,request=fetch){
  const fallback={source:'规则说明',body:'暂时无法回答，请稍后再试。'}
  if(!text)return {...fallback,body:'请先输入内容。'}
  const r=await agentCall([{role:'system',content:String(system||AGENT_SCENES.general).slice(0,1500)},{role:'user',content:text}],request,600)
- return r.ok?{source:'DeepSeek · 智能体',body:r.body}:{...fallback,source:r.source==='规则说明'?'规则说明':r.source}
+ if(r.ok)return {source:'DeepSeek · 智能体',body:r.body,think:r.think||'',ms:r.ms,model:r.model}
+ return {...fallback,source:'规则说明（'+(r.reason||'模型暂不可用')+'）',reason:r.reason||'模型暂不可用',ms:r.ms}
 }
 /* action 层统一入口：调用方只能传 {scene,user}，这里校验并解析 system，防提示词注入。
    demo 与 schoolAPI 两种模式共用，保证行为一致。 */
@@ -242,7 +271,9 @@ export async function matchAnswer(s,p,d,request=fetch){
  const r=await agentCall([
   {role:'system',content:AGENT_SCENES.match},
   {role:'user',content:JSON.stringify(facts)}],request,600)
- return {source:r.ok?'DeepSeek · 智能体':r.source,body:r.ok?r.body:fallback.body,matches}
+ return r.ok
+  ?{source:'DeepSeek · 智能体',body:r.body,matches,think:r.think||'',ms:r.ms,model:r.model}
+  :{...fallback,source:'规则说明（'+(r.reason||'模型暂不可用')+'）',reason:r.reason||'模型暂不可用',matches,ms:r.ms}
 }
 export function app(options={}){
  const PUBLIC=!!process.env.QIYU_PUBLIC
