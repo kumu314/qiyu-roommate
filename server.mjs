@@ -4,7 +4,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState} from './engine.mjs'
+import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
 const fail=msg=>{throw new Error(msg)}
@@ -70,7 +70,14 @@ function apply(s,p,a,d){
     s.config.cross=!!d.cross;s.config.single=!!d.single
     assert([0,1,5,10,30,60].includes(d.minutes))
     s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0;break
-  case 'finish':return plan(s)
+  case 'finish':{
+    const next=plan(s)
+    // 契约 §5 桥接：A 类（自选/预置）为承诺床位，polish 前标记 locked；
+    // §5 的正式实现（数据层落 locked、plan 过滤）由 T0 统筹合入后本循环幂等保留。
+    for(const p of Object.values(next.people))if(p.mode==='A'&&!p.locked)p.locked=true
+    polish(next,{budgetMs:300})
+    return next
+  }
   case 'save':
     profile(p,d)
     if(p.room)assert(!check(p,s.rooms[p.room],roomPeople(s,s.rooms[p.room]).filter(x=>x!==p)),'与当前寝室有强禁区冲突，请先退房再修改')
@@ -183,7 +190,7 @@ export function app(){
  let state=fullCampus(),version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
-  if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
+  if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);for(const p of Object.values(state.people))if(p.mode==='A'&&!p.locked)p.locked=true;polish(state,{budgetMs:300});version++}
  }
  return createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
