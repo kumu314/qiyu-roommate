@@ -229,6 +229,50 @@ test('已正式分配才能换寝协商，查看授权和全员意向分开，�
  await m.act('sync',{v:-1});await m.act('agreeMove',{chat,on:false})
  await a.act('sync',{v:-1});assert(!a.s.chats.find(t=>t.id===chat).draft)
 })
+test('协商达成后可确认换寝，真正搬入空床并释放原床，重复确认被拒',async()=>{
+ const a=await client(),m=await client()
+ await a.act('reset');await a.act('finish')
+ const chosen=a.s.me.room
+ const target=a.s.activities.targets[0]
+ assert(target);assert.notEqual(target,chosen)
+ const chat=(await a.act('transfer',{id:target})).open
+ const c=a.s.chats.find(t=>t.id===chat)
+ for(const q of c.members){await m.act('actor',{id:q.id});await m.act('permit',{chat,on:true});await m.act('agreeMove',{chat,on:true})}
+ await a.act('sync',{v:-1})
+ await a.act('draftMove',{chat})
+ assert.equal(a.s.me.room,chosen)
+ const beforeTarget=a.room(target).used,beforeChosen=a.room(chosen).used
+ await a.act('moveIn',{chat})
+ assert.equal(a.s.me.room,target)
+ assert.equal(a.room(target).used,beforeTarget+1)
+ assert.equal(a.room(chosen).used,beforeChosen-1)
+ assert(a.s.chats.find(t=>t.id===chat).joined)
+ await a.act('moveIn',{chat},400)
+ assert.equal(a.s.me.room,target)
+})
+test('目标最后一床被他人先换寝占用后，确认换寝被拒且原床不动',async()=>{
+ const a=await client(),b=await client(),m=await client()
+ await a.act('reset');await a.act('finish')
+ const chosen=a.s.me.room,zhouRoom=a.s.actors.find(x=>x.id==='zhou').room
+ const beforeChosen=a.room(chosen).used
+ const target=a.s.rooms.find(r=>r.used>0&&r.cap-r.used===1&&r.id!==chosen&&r.id!==zhouRoom)
+ assert(target)
+ const chatA=(await a.act('transfer',{id:target.id})).open
+ const ca=a.s.chats.find(t=>t.id===chatA)
+ for(const q of ca.members){await m.act('actor',{id:q.id});await m.act('permit',{chat:chatA,on:true});await m.act('agreeMove',{chat:chatA,on:true})}
+ await a.act('sync',{v:-1});await a.act('draftMove',{chat:chatA})
+ await b.act('actor',{id:'zhou'})
+ const chatB=(await b.act('transfer',{id:target.id})).open
+ const cb=b.s.chats.find(t=>t.id===chatB)
+ for(const q of cb.members){await m.act('actor',{id:q.id});await m.act('permit',{chat:chatB,on:true});await m.act('agreeMove',{chat:chatB,on:true})}
+ await b.act('sync',{v:-1});await b.act('draftMove',{chat:chatB})
+ await b.act('moveIn',{chat:chatB})
+ assert.equal(b.s.me.room,target.id)
+ await a.act('sync',{v:-1})
+ await a.act('moveIn',{chat:chatA},400)
+ assert.equal(a.s.me.room,chosen)
+ assert.equal(a.room(chosen).used,beforeChosen)
+})
 test('跨场景保护已关闭的新生群，室友匹配后普通协商只读',async()=>{
  const a=await client();await a.act('reset')
  const chat=(await a.act('chat',{id:'7-302'})).open
