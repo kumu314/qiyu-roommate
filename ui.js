@@ -485,7 +485,13 @@ async function submitOnboarding(form){
   try{await api('switchSchool',{schoolId:sid})}catch{}
   try{const j=await api('sync',{v:-1});applyData(j)}catch{}
  }
- try{run('save',prefs,()=>{})}catch{}
+ // 服务端建档优先：onboard 成功则由 s.onboarded 持久化；服务端未支持(400/无动作)时回退 save，不阻塞演示
+ let onboarded=false
+ try{
+  const j=await api('onboard',{...prefs,nickname,realName:arch.realName,college:arch.college,studentNo:arch.studentNo})
+  applyData(j);onboarded=true
+ }catch{}
+ if(!onboarded){try{applyData(await api('save',prefs))}catch{}}
  finish()
 }
 let obPick=''
