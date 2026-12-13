@@ -175,6 +175,26 @@ export function preview(s,p){
   return {h,hard,total:after.length,ids:hard?diff(options,after):diff(after,options)}
  })
 }
+/* 合拍同学推荐：只基于公开信息,且遵守私聊前提(双方公开+有共同兴趣+同校),
+   保证推荐的每个人都能直接发起私聊。分数由 pair() 确定性计算,不依赖模型。 */
+export function matchPeers(s,p,limit=5){
+ if(!p||!p.visible)return []
+ const common=(a,b)=>(a.likes||[]).filter(x=>(b.likes||[]).includes(x))
+ const list=Object.values(s.people)
+  .filter(q=>q&&q.id!==p.id&&(q.school||'ZTBU')===(p.school||'ZTBU')&&q.visible)
+  .map(q=>({id:q.id,score:pair(p,q).score,shared:common(p,q)}))
+  .filter(x=>x.shared.length>0)          // 与 dmOpen 一致:必须有公开共同兴趣
+  .sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
+ return list.slice(0,Math.max(1,Math.min(limit,10))).map(x=>{
+   const q=s.people[x.id]
+   const facts=[`共同兴趣：${x.shared.join('、')}`]
+   if(p.sleep===q.sleep)facts.push('作息时间一致')
+   // study 已改为多选：必须按交集判断，直接 === 比数组永远为假。
+   const both=studies(p).filter(v=>studies(q).includes(v))
+   if(both.length)facts.push('共用学习地点：'+both.join('、'))
+   return {peerId:x.id,name:q.name,score:x.score,commonLikes:x.shared,facts}
+ })
+}
 // Run on a copy. Prioritize scarce candidates. Retry failed occupants via one displacement.
 export function plan(state){
  const s=structuredClone(state),rooms=Object.values(s.rooms),people=s.people

@@ -5,7 +5,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {fields,multiFields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish,nextBed,usedBeds,assignBeds} from './engine.mjs'
+import {fields,multiFields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState,polish,nextBed,usedBeds,assignBeds,matchPeers} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 Object.assign(files,{'/admin':'admin.html','/admin-ui.js':'admin-ui.js','/admin.css':'admin.css'})
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
@@ -227,7 +227,8 @@ export async function explain(facts,request=fetch){
 export const AGENT_SCENES={
  general:'你是栖遇新生社区的智能助手，用简短温暖的中文回答学生问题，不编造事实。',
  room:'你是新生寝室分配助手，只依据公开的作息、卫生、学习与兴趣偏好给出建议，不提任何人的隐私或未公开信息。',
- social:'你是校园社交助手，帮助学生破冰与找到同好，语言轻松友善，不泄露私聊内容。'
+ social:'你是校园社交助手，帮助学生破冰与找到同好，语言轻松友善，不泄露私聊内容。',
+ match:'你是新生寝室社交助手。只依据提供的公开偏好事实，写两句温暖简短的中文，建议从谁开始认识。禁止添加姓名、学号、宿舍号、数值、隐私或虚构内容。只返回正文。'
 }
 export const agentSystem=scene=>AGENT_SCENES[scene]||AGENT_SCENES.general
 /* 通用智能体接口：system 由服务端白名单给定（防注入），user 为调用方文本。
@@ -247,8 +248,22 @@ export async function runAgent(d,request=fetch){
  assert(text&&text.length<=2000,'请输入内容（不超过 2000 字）')
  return agentReply(agentSystem(d.scene),text,request)
 }
+/* 合拍同学推荐：匹配列表由代码(pair)确定性算出,模型只把公开事实润色成一句温暖说明。
+   推荐项 peerId 可直接用于 dmOpen；无匹配或无 key 都安全降级,不影响列表。 */
+export async function matchAnswer(s,p,d,request=fetch){
+ const text=typeof d.user==='string'?d.user.trim():''
+ assert(text&&text.length<=2000,'请输入内容（不超过 2000 字）')
+ const matches=matchPeers(s,p,5)
+ const fallback={source:'规则说明',body:matches.length?'已按公开偏好找到合拍同学，可以从共同兴趣聊起。':'暂时没有可推荐的同学，可以多公开一些兴趣。'}
+ if(!matches.length)return {...fallback,matches}
+ const facts=matches.map(m=>m.facts.join('，'))   // 只含公开事实，不含 id/姓名/分数
+ const r=await agentCall([
+  {role:'system',content:AGENT_SCENES.match},
+  {role:'user',content:JSON.stringify(facts)}],request,600)
+ return {source:r.ok?'DeepSeek · 智能体':r.source,body:r.ok?r.body:fallback.body,matches}
+}
 export function app(options={}){
- const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent})
+ const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent,matchAnswer})
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
@@ -299,7 +314,7 @@ export function app(options={}){
       assert(d.actor===p.id,'身份已改变，请刷新')
       assert(!inflight.has(token),'正在生成')
       inflight.add(token)
-      try{return send(200,await runAgent(d))}
+      try{return send(200,d.scene==='match'?await matchAnswer(state,p,d):await runAgent(d))}
       finally{inflight.delete(token)}
     }else if(a==='sync'&&d.v===version&&d.actor===p.id)return send(200,{same:true})
     else if(!['start','sync'].includes(a)){
