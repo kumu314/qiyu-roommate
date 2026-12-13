@@ -84,12 +84,9 @@ export function mountSocial(host, ctx) {
     })
     body.appendChild(list)
 
-    // 原有未选房招募：保留 board，不动 server.mjs 的 list/share 逻辑。
-    const board = ctx.state.board || []
-    if (board.length) {
+    if (ctx.board && !ctx.state.closed) {
       const sec = el('section', 'soc-board')
-      sec.appendChild(el('h3', '', '未选房招募'))
-      board.forEach((p) => sec.appendChild(el('span', 'soc-pill', esc(p.name))))
+      sec.innerHTML = ctx.board()
       body.appendChild(sec)
     }
   }
@@ -102,7 +99,7 @@ export function mountSocial(host, ctx) {
       const row = el('button', 'soc-thread')
       row.type = 'button'
       row.innerHTML = `<strong>${esc(t.title)}</strong><small>${esc(t.last?.body || '还没有消息')}</small>`
-      row.onclick = () => { threadId = t.id; renderThread() }
+      row.onclick = () => { threadId = t.id; select('thread') }
       body.appendChild(row)
     })
   }

@@ -1,6 +1,25 @@
 import * as T from './vendor/three.module.js'
 
 const PI = Math.PI
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+const mixC=(a,b,k)=>new T.Color(a).lerp(new T.Color(b),k)
+const hourOf=t=>{const h=((t%24)+24)%24;const day=h>=6&&h<18;const th=day?(h-6)/12*Math.PI:0;return {h,day,th,elev:Math.sin(th),night:h>=19||h<5.5}}
+const SUN_R=62
+const sunArc=th=>new T.Vector3(Math.cos(th)*SUN_R,4+Math.sin(th)*50,8+Math.sin(th)*20)
+// 采光计算：太阳东升西落轨迹（6:00 东 → 12:00 中天 → 18:00 西），夜晚月亮沿同弧运行
+export function lightAt(t){
+ const {h,day,th,elev,night}=hourOf(t)
+ const dayMix=clamp(1-Math.abs(h-12)/6,0,1)
+ const dusk=clamp(1-Math.abs(h-17.5)/1.5,0,1),dawn=clamp(1-Math.abs(h-6.5)/1.2,0,1)
+ const sky=day?[mixC(0x9cc8ef,0x6fb2e8,dayMix),mixC(0xeaf6ff,0xf6f3e8,dayMix)]
+  :night?[new T.Color(0x0f1836),new T.Color(0x2a3a5e)]
+  :[mixC(0x5b6fa8,0xff9d5c,Math.max(dusk,dawn)),mixC(0xffc08a,0x2a3a5e,clamp(dusk*.6+dawn*.4,0,1))]
+ const moonTh=((h>=18?h-18:h+6)/12)*Math.PI
+ return {h,day,th,elev,night,dayMix,dusk,dawn,
+  sun:sunArc(th),moon:sunArc(moonTh),
+  sky:[sky[0].getStyle(),sky[1].getStyle()],
+  azDeg:day?Math.round(th/Math.PI*180):(h>=18?180:0),elevDeg:day?Math.round(th/Math.PI*180):0}
+}
 const FLOOR = 2.4
 const MIN_ZOOM = .77
 const MAX_ZOOM = 1.63
@@ -424,7 +443,23 @@ export function campus(host, selectFloor, selectBuilding) {
   const camera = new T.OrthographicCamera(-25, 25, 20, -20, .1, 640)
   const sun = new T.DirectionalLight(0xffedd4, 2.25)
   const ambient = new T.HemisphereLight(0xfff6ed, 0xc4cedc, 1.82)
-  scene.add(ambient, sun)
+  const moon = new T.DirectionalLight(0x9db4ff, 0)
+  scene.add(ambient, sun, moon)
+  let onview, timeT = NaN
+  function light(t) {
+    if (disposed || !siteModel || t === timeT) return
+    timeT = t
+    const L = lightAt(t)
+    night = L.night
+    sun.position.copy(L.sun)
+    sun.intensity = L.day ? .35 + 2.15 * Math.pow(L.elev, .75) : 0
+    sun.color.set(L.elev < .3 ? 0xff9a55 : 0xfff2d9)
+    moon.position.copy(L.moon)
+    moon.intensity = L.day ? 0 : .55
+    ambient.intensity = .85 + 1.15 * L.dayMix + .15 * Math.max(L.dusk, L.dawn)
+    ambient.color.set(L.night ? 0x93a7dd : L.day ? 0xfffbf0 : 0xffd9b8)
+    paint(1)
+  }
   sun.position.set(-22, 41, 24)
   sun.castShadow = !lightMode
   Object.assign(sun.shadow.camera, { left: -33, right: 33, top: 35, bottom: -35, near: 1, far: 106 })
@@ -440,6 +475,7 @@ export function campus(host, selectFloor, selectBuilding) {
   const target = new T.Vector3()
   const raycaster = new T.Raycaster()
   const color = new T.Color()
+  const dayTint = new T.Color(0xffdfae)
   const glowMatrix = new T.Matrix4()
   const scale = new T.Vector3()
 
@@ -457,6 +493,7 @@ export function campus(host, selectFloor, selectBuilding) {
     const height = host.clientHeight || 1
     const ratio = width / height
     const { angle, tilt, zoom } = view
+    onview?.(-angle)
     let span = Math.max(51, ratio * Math.max(34, siteModel.height + 18)) / zoom
     target.set(-.65, siteModel.height * .46, .1)
     if (overview) {
@@ -502,7 +539,12 @@ export function campus(host, selectFloor, selectBuilding) {
       let tint = night ? 0x253958 : [0x6991a8, 0x527590, 0x355b77, 0x80a2b6][i % 4]
       if (selected) tint = 0x82e5de
       if (lit) tint = window.order % 2 ? 0xffc16c : 0xffe4a6
-      pane.setColorAt(i, color.setHex(tint))
+      color.setHex(tint)
+      if (!night && !selected && !lit && Number.isFinite(timeT)) {
+        const exposure = window.side * sun.position.z / 28 + sun.position.x / 62 * (window.j / 12 - .5)
+        color.lerp(dayTint, Math.max(0, exposure) * .32)
+      }
+      pane.setColorAt(i, color)
       if (lit && glow) {
         glowMatrix.copy(window.matrix)
         glowMatrix.elements[14] += window.side * .127
@@ -602,6 +644,7 @@ export function campus(host, selectFloor, selectBuilding) {
     night = isNight
     closed = state.closed
     totals = roomSummary(state, next.ids, next.count)
+    timeT = NaN
     ambient.intensity = night ? 1.08 : 1.9
     sun.intensity = night ? 1.08 : 2.18
     ambient.color.set(night ? 0xabb6ff : 0xfffbf0)
@@ -718,7 +761,7 @@ export function campus(host, selectFloor, selectBuilding) {
     if (overview) fallback.act('overview')
   }
   canvas.addEventListener('webglcontextlost', lost)
-  return { act, update, dispose() {
+  return { act, update, light, view:()=>-view.angle, set onview(fn){onview=fn}, dispose() {
     if (fallback) fallback.dispose()
     else if (!disposed) release()
   } }

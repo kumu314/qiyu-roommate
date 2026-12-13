@@ -25,7 +25,7 @@ const paths={
  door:'M4 21h16M6 21V4h12v17m-4-9v1',
  arrow:'M4 12h16m-7-7 7 7-7 7',send:'M3 3l18 9-18 9 3-9ZM6 12h15',
  edit:'m4 16 13-13 4 4-13 13-5 1ZM14 6l4 4',floor:'m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5',
- info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.2',photo:'M3 4h18v16H3zM3 16l6-5 5 5 3-3 4 4M16 9h.1',book:'M4 5.5A2.5 2.5 0 0 1 6.5 3H11a2 2 0 0 1 2 2v16a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13a2 2 0 0 0-2 2v16a2 2 0 0 1 2-2h4.5a2.5 2.5 0 0 0 2.5-2.5v-15Z'}
+ info:'M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.2',clock:'M12 7v5l3 3M12 3a9 9 0 1 0 .01 0',photo:'M3 4h18v16H3zM3 16l6-5 5 5 3-3 4 4M16 9h.1',book:'M4 5.5A2.5 2.5 0 0 1 6.5 3H11a2 2 0 0 1 2 2v16a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13a2 2 0 0 0-2 2v16a2 2 0 0 1 2-2h4.5a2.5 2.5 0 0 0 2.5-2.5v-15Z'}
 function ic(name,size=19){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
 function e(s){return String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')}
 const btn=(a,label,cl='',val='',attrs='')=>'<button type="button" class="'+cl+'" data-act="'+a+'" data-v="'+e(val)+'" '+attrs+'>'+label+'</button>'
@@ -36,47 +36,24 @@ function bot(n=0){
  return `<svg viewBox="0 0 72 72" class="bot" aria-hidden="true"><ellipse cx="36" cy="65" rx="21" ry="3" fill="#164d44" opacity=".1"/><g transform="rotate(-7 36 36)"><path d="M36 17V9" stroke="${c}" stroke-width="3"/><circle cx="36" cy="8" r="4" fill="#ffb84d"/><rect x="4" y="28" width="64" height="18" rx="9" fill="${c}"/><rect x="20" y="41" width="32" height="21" rx="10" fill="${c}"/><rect x="10" y="14" width="52" height="39" rx="18" fill="white" stroke="#c5dad8" stroke-width="1.5"/><rect x="16" y="21" width="40" height="24" rx="12" fill="#16374a"/><path d="M26 30v6m20-6v6" stroke="#98ffe0" stroke-width="4" stroke-linecap="round"/><path d="M33 35q3 4 6 0" fill="none" stroke="#98ffe0" stroke-width="2"/><circle cx="36" cy="57" r="2" fill="white"/></g></svg>`
 }
 function face(p){return '<span class="avatar" style="--t:'+([172,21,270,202,348,42][p.name.charCodeAt(0)%6])+'">'+e(p.name.slice(-1))+'</span>'}
-let s,world,tab='lobby',f=3,b=7,room='',chat='',night=false,waiting=false,toastTimer,exp=null,fallback=false,confirmAct
+let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct
+const light={t:12,target:12,play:false}
+let lightFn=null,lightRaf=0,lightLast=performance.now(),lightDrag=0
+const clamp01=x=>Math.min(1,Math.max(0,x))
+const isNight=()=>light.t>=19||light.t<5.5
+const fmtT=t=>{const h=((t%24)+24)%24;const m=Math.round(h*60)%60;return String(Math.floor(Math.round(h*60)/60)%24).padStart(2,'0')+':'+String(m).padStart(2,'0')}
+const fallbackLight=t=>{const h=((t%24)+24)%24,day=h>=6&&h<18,dayM=Math.max(0,1-Math.abs(h-12)/6)
+ const sky=day?['rgb('+(156-45*dayM|0)+','+(200-22*dayM|0)+','+(239-7*dayM|0)+')','rgb('+(234+12*dayM|0)+','+(246-3*dayM|0)+','+(255-23*dayM|0)+')']
+  :h>=19||h<5.5?['rgb(15,24,54)','rgb(42,58,94)']:['rgb(91,111,168)','rgb(255,176,122)']
+ return {sky,elevDeg:day?Math.round((h-6)/12*180):0,azDeg:day?Math.round((h-6)/12*180):(h>=18?180:0),day,night:h>=19||h<5.5}}
+const lightInfo=t=>(lightFn||fallbackLight)(t)
 let token=sessionStorage.getItem('qiyu')||''
-/* 学校目录兜底：服务端返回 s.schools 后自动切换；DEMO 为虚构校 */
-const SCHOOLS=[{id:'ZTBU',name:'郑州工商学院',campus:'兰考校区'},{id:'DEMO',name:'DEMO 虚构学校',campus:'演示校区'}]
-const schools=()=>s?.schools||SCHOOLS
-/* 当前学校：服务端 s.schoolId 优先；未返回时用本地建档选校，便于占位期演示切校 */
-const schoolId=()=>{
- if(s?.schoolId)return s.schoolId
- try{const a=localStorage.getItem('qiyu-school');if(a)return a}catch{}
- return 'ZTBU'
-}
-const schoolOf=id=>schools().find(x=>x.id===id)||SCHOOLS[0]
-/* 建档档案（按学校隔离）：公开昵称 + 私密字段。私密字段只在本人建档页出现，不进公开名片/网络响应。 */
-const profileKey=id=>'qiyu-profile:'+id
-function loadProfile(id=schoolId()){
- try{return JSON.parse(localStorage.getItem(profileKey(id))||'null')}catch{return null}
-}
-function saveProfile(p,id=schoolId()){
- try{localStorage.setItem(profileKey(id),JSON.stringify(p))}catch{}
-}
-function clearProfile(id=schoolId()){
- try{localStorage.removeItem(profileKey(id))}catch{}
-}
-/* 服务端建档状态优先：onboarded/needsOnboard/profileDone 任一明确值即采用；无字段时用本地档案兜底。 */
-function needOnboarding(){
- if(s){
-  if(s.onboarded===false||s.needsOnboard===true||s.profileDone===false)return true
-  if(s.onboarded===true||s.needsOnboard===false||s.profileDone===true)return false
- }
- const p=loadProfile()
- return !(p&&p.done===true&&p.nickname)
-}
-/* 展示层覆盖：昵称来自本人建档，id/角色/房间仍用服务端身份，私密字段绝不进入 my()。
-   档案只覆盖建档时绑定的那个身份；演示切到其他角色时显示对方自己的名字。 */
-const my=()=>{
- const base=s.me,p=loadProfile()
- const own=p&&p.done&&p.nickname&&(p.actor||'lin')===base.id
- return own?{...base,name:p.nickname}:base
-}
-const by=id=>s.rooms.find(x=>x.id===id)
-/* 多校配置兜底：服务端尚未返回新字段时用样例，接口到位后自动切换 */
+const schoolId=()=>s.schoolId||'ZTBU'
+const schools=()=>s.schools?.map(x=>({id:x.schoolId,name:x.schoolName,campus:x.campusName}))||
+ [{id:'ZTBU',name:'郑州工商学院',campus:'兰考校区'}]
+const schoolOf=id=>schools().find(x=>x.id===id)
+const my=()=>s.me
+const by=id=>s.rooms?.find(x=>x.id===id)
 const cfg=()=>s?.config||{}
 const schoolName=()=>cfg().schoolName||schoolOf(schoolId()).name
 const campusName=()=>cfg().campusName||schoolOf(schoolId()).campus
@@ -126,19 +103,53 @@ function ask(title,body,label,fn){
  confirmAct=fn;modal(title,'<p class="summary">'+body+'</p><div class="actions">'+btn('close','取消','soft')+btn('ok',label,'primary')+'</div>','compact')
 }
 async function api(action,data={}){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:s?.version,actor:s?.me.id})})
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:data.v??s?.version,actor:s?.me?.id})})
  const j=await r.json()
  if(r.status===401){sessionStorage.removeItem('qiyu');location.reload()}
  if(!r.ok)throw Error(j.error)
  return j
 }
 function applyData(j){
- if(s&&(s.me.id!==j.data.me.id||s.closed&&!j.data.closed)&&!j.data.closed){night=false;b=7;f=3;lobby()}
+ const next=j.data,previous=s
+ if(!next||(!next.me&&!next.needsOnboarding))throw Error('学生会话无效，请重新进入')
  if(j.token){token=j.token;sessionStorage.setItem('qiyu',token)}
- if(s&&(j.data.me.id!==s.me.id||s.closed!==j.data.closed||s.me.room!==j.data.me.room))exp=null
- if((!s||!s.closed)&&j.data.closed){night=true;room=j.data.me.room||'';tab='lobby';if(room)locate(room)}
- s=j.data
- if(s.rooms.every(r=>r.id!==room))room=''
+ s=next
+ const changed=previous?.schoolId!==s.schoolId||previous?.me?.id!==s.me?.id
+ if(changed){
+  dialog.close();dialog.replaceChildren();confirmAct=null
+  for(const mod of mountedMods.values())mod?.destroy?.()
+  mountedMods.clear()
+  for(const pane of document.querySelectorAll('.module-pane')){pane.replaceChildren();delete pane.dataset.mounted}
+  for(const id of ['pane-main','header','sideNav','sideAdmin','hud'])$(id).replaceChildren()
+  question='';lobby();exp=null;setLight(12)
+  b=s.me?.building||buildings()[0];f=Math.min(3,cfg().floors||6)
+ }
+ if(s.needsOnboarding)return
+ if(previous?.me?.room!==s.me.room||previous?.closed!==s.closed)exp=null
+ if(s.closed&&(changed||!previous?.closed)){setLight(20.5);lobby(s.me.room||'')}
+ if(room&&!by(room))room=''
+}
+async function changeSchool(id){
+ if(waiting||id===schoolId())return
+ waiting=true
+ try{
+  const j=await api('switchSchool',{schoolId:id})
+  if(j.data?.schoolId!==id)throw Error('切校失败，请重试')
+  applyData(j);render()
+ }catch(err){entryError(err.message)}
+ finally{waiting=false}
+}
+function entryError(message){
+ const alert=$('obError')
+ if(alert){alert.textContent=message;alert.focus()}
+ else toast(message)
+}
+async function logout(){
+ if(waiting)return
+ waiting=true
+ try{await api('logout')}catch{}
+ sessionStorage.removeItem('qiyu')
+ location.reload()
 }
 async function run(action,data={},after){
  if(waiting){toast('正在更新，请稍后再试');return}
@@ -171,7 +182,7 @@ function pickBuilding(n){
 }
 function header(){
  $('header').innerHTML=`<div class="titleLine"><strong>${e(schoolName())}</strong><span>${e(campusName())} · 新生选房</span></div>
- <div class="controls">${btn('overview',ic('floor')+'<span>八栋总览</span>','overview','','aria-label="八栋总览"')}${btn('demo',ic('settings')+'<span>演示控制</span>','demo','','aria-label="演示控制"')}${btn('profile',face(my())+'<strong>'+e(my().name)+'</strong>'+ic('down',15),'profile','','aria-label="我的资料"')}</div>`
+ <div class="controls">${btn('overview',ic('floor')+'<span>楼栋总览</span>','overview','','aria-label="楼栋总览"')}${s.role==='student'?btn('logout','退出','demo'):btn('demo',ic('settings')+'<span>演示控制</span>','demo','','aria-label="演示控制"')}${btn('profile',face(my())+'<strong>'+e(my().name)+'</strong>'+ic('down',15),'profile','','aria-label="我的资料"')}</div>`
 }
 function sidebar(){
  const pick=schools().map(x=>'<option value="'+e(x.id)+'"'+(x.id===schoolId()?' selected':'')+'>'+e(x.name)+'</option>').join('')
@@ -180,7 +191,7 @@ function sidebar(){
  $('sideNav').innerHTML=navItems.map(([a,i,t])=>btn('tab',ic(i)+t+(a==='chats'&&s.chats.length?'<em>'+s.chats.length+'</em>':''),tab===a?'active':'',a)).join('')
   +btn('helper',ic('spark')+'问小栖','askBot')
   +btn('profile',ic('edit')+'个人资料','profile','profile')
- $('sideAdmin').innerHTML=isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
+ $('sideAdmin').innerHTML=s.role==='student'?'<a class="adminNav" href="/admin" target="_blank" rel="noopener">学校管理 ↗</a>':isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
 }
 /* 社交/新闻组件需要的导航:切到指定 tab,可选打开某会话 */
 function navigate(name,id){
@@ -197,7 +208,7 @@ function navigate(name,id){
 }
 const mountedMods=new Map()
 /* ctx.state 用 getter/setter:组件读到的始终是当前 s;兼容组件内部的 ctx.state=ctx.state||{} 赋值 */
-const mountCtx=()=>({get state(){return s},set state(v){if(v)s=v},run,navigate})
+const mountCtx=()=>({get state(){return s},set state(v){if(v)s=v},run,navigate,board})
 function mountModule(name,pane){
  const host=$(pane),fn=window['mount'+name]
  host.hidden=name==='social'?tab!=='board':name==='news'?tab!=='news':tab!=='admin'
@@ -214,7 +225,7 @@ function mountModule(name,pane){
  }
 }
 function hud(){
- document.body.classList.toggle('night',night)
+ document.body.classList.toggle('night',isNight())
  const here=s.rooms.filter(r=>r.building===b)
  const available=here.reduce((n,r)=>n+r.cap-r.used,0)
  const floors=[...new Set(here.map(r=>r.floor))].sort((x,y)=>y-x)
@@ -223,12 +234,14 @@ function hud(){
  ${btn('building',buildingShort(b)+ic('down',23),'building')}
  <div class="sub">${ic('pin',16)}${e(campusName())} · 新生社区<span>/</span>${capOf(b)} 人间<span>/</span>余 ${available} 床</div></div>
  <div id="floors">${floors.map(n=>btn('floor',n+'<span>F</span>',n===f?'selected':'',n,'aria-label="'+n+'楼" aria-pressed="'+(n===f)+'"')).join('')}</div>
- <div class="topTools">${tool('image','photo','查看实景参考')}${tool('night',night?'sun':'moon',night?'切换日景':'切换夜景')}</div>
+ <div class="topTools"><div class="lightStack">${btn('light','<span id="lightIcon" data-n="'+(isNight()?'1':'')+'">'+ic(isNight()?'moon':'sun',17)+'</span><span id="lightLabel">'+fmtT(light.t)+'</span>','lightBtn','','aria-label="采光控制" title="采光控制 · 当前 '+fmtT(light.t)+'"')}<svg class="compass" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="#ffffffd9" stroke="#d8e4e0"/><text x="22" y="10.5" text-anchor="middle" font-size="8" font-weight="700" fill="#c95f2f" font-family="Arial">北</text><text x="22" y="37" text-anchor="middle" font-size="8" font-weight="700" fill="#587076" font-family="Arial">南</text><text x="34.5" y="25.7" text-anchor="middle" font-size="8" font-weight="700" fill="#587076" font-family="Arial">东</text><text x="9.5" y="25.7" text-anchor="middle" font-size="8" font-weight="700" fill="#587076" font-family="Arial">西</text><g id="compassNeedle" style="transform-origin:22px 22px"><polygon points="22,7.5 25,22 22,19.8 19,22" fill="#d9793e"/><polygon points="22,36.5 25,22 22,24.2 19,22" fill="#587076"/><circle cx="22" cy="22" r="1.7" fill="#193a3d"/></g></svg></div></div>
  <div class="bottomTools">
  <div class="toolbar">${fallback?'实景参考 · 点击楼层选房':tool('minus','minus','缩小')+tool('plus','plus','放大')+'<span></span>'+tool('turn','rotate','转动 90 度')+tool('home','reset','重置视角')}</div>
  <div class="hint">${fallback?'':ic('rotate',17)+'拖动旋转 · 点击楼层'}</div>
  <div class="sample">校园原型 · 模拟数据</div></div>`
- world?.update(s,f,b,night,room);tick()
+ world?.update(s,f,b,isNight(),room);tick()
+ world?.light?.(light.t)
+ setCompass(world?.view?.()??0)
 }
 function tags(values){return '<div class="tags">'+values.map(v=>'<span>'+e(v)+'</span>').join('')+'</div>'}
 function card(p){
@@ -393,14 +406,8 @@ document.addEventListener('change',ev=>{
  if(ev.target.id==='schoolPick'){
    const to=ev.target.value
    if(to===schoolId())return
-   const toName=schoolOf(to).name
-   ask('切换到 '+toName+'？','切校将清空旧学校的名片、消息、活动与选房详情，再加载新校授权范围。新学校需要重新建档。','确认切校',()=>{
-     clearProfile(to)
-     try{localStorage.setItem('qiyu-school',to)}catch{}
-     tab='lobby';room='';chat='';b=buildings()[0];exp=null
-     obPick=to;onboarding();document.body.classList.add('onboarding');$('onboard').hidden=false
-     toast('已切换到 '+toName+' · 请建档')
-   })
+   ev.target.value=schoolId()
+   ask('切换到 '+e(schoolOf(to).name)+'？','本校档案和选房记录会保留在本次会话中。首次进入另一所学校需单独建档。','确认切校',()=>changeSchool(to))
    return
  }
  if(ev.target.closest('#searchFilters')){
@@ -431,7 +438,7 @@ function grid(){
  ${studyBlock(b,f)}
  <div class="panelFoot">
  <div class="robot">${btn('pet',bot(p.pet),'pet','','aria-label="装扮小栖"')}<div><div class="row spread"><strong>小栖</strong>${btn('advisor',(s.closed?'分配回顾':'选房建议')+ic('right',13),'tiny')}</div><p>${note}</p></div></div>
- ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('demo','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统匹配'),'primary wide',p.mode==='B'?'A':'B')}
+ ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('advisor','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统匹配'),'primary wide',p.mode==='B'?'A':'B')}
  ${btn('profile',ic('edit',16)+'编辑我的偏好','textBtn wide')}</div>`
 }
 function result(r){
@@ -487,6 +494,10 @@ function messages(){
  ${btn('room','查看 '+r.no+' 寝室 '+ic('arrow',15),'textBtn wide',r.id)}`
 }
 function render(){
+ document.body.classList.toggle('onboarding',!!s.needsOnboarding)
+ $('onboard').hidden=!s.needsOnboarding
+ if(s.needsOnboarding){onboarding();$('onboard').scrollTop=0;return}
+ $('onboard').replaceChildren()
  header();hud();sidebar()
  const panel=$('panel'),main=$('pane-main')
  const isModule=tab==='board'||tab==='news'||tab==='admin'
@@ -512,25 +523,25 @@ function publicTagsFrom(d){
  return out
 }
 function onboarding(){
- const sid=schoolId(),p=my()
+ const sid=schoolId(),p={sleep:'23:00',clean:'每周三次',study:'图书馆',social:'喜欢安静',likes:[],does:[],avoid:[],mind:[]}
  const schoolsHTML=schools().map(x=>'<button type="button" class="ob-school'+(x.id===sid?' chosen':'')+'" data-act="obSchool" data-v="'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(x.campus)+'</small></button>').join('')
  $('onboard').innerHTML=`<div class="ob-card">
   <div class="ob-head"><div class="ob-brand"><img src="/mark.svg" alt="">栖遇</div><span class="label">首次使用 · 新生建档</span>
    <h1>先认识你，再认识室友</h1><p class="quiet">填写的资料仅保存在本机演示环境。带 <b class="lockTag">${ic('lock',13)}仅本人与本校授权管理员可见</b> 的字段不会出现在公开名片、群聊或给小栖的输入里。</p></div>
-  <form id="obForm">
-   <section class="ob-sec"><h2>${ic('home',17)} 1 · 选择学校</h2><p class="quiet">不同学校的名册、房源与消息彼此隔离，切校后需重新建档。</p><div class="ob-schools">${schoolsHTML}</div></section>
+  <form id="obForm" autocomplete="off">
+   <section class="ob-sec"><h2>${ic('home',17)} 1 · 选择学校</h2><p class="quiet">不同学校的名册、房源与消息彼此隔离，首次进入各校需分别建档。</p><div class="ob-schools">${schoolsHTML}</div></section>
    <section class="ob-sec"><h2>${ic('users',17)} 2 · 公开名片</h2>
     <p class="quiet">这是同校同学能看到的部分。昵称必填，不会用实名代替。</p>
-    <label class="ob-field">公开昵称 <span class="req">必填</span><input name="nickname" maxlength="16" placeholder="同学称呼你的名字" required></label>
+    <label class="ob-field">公开昵称 <span class="req">必填</span><input name="nickname" maxlength="12" placeholder="同学称呼你的名字" required></label>
     <label class="ob-field">自我介绍 <textarea name="intro" maxlength="72" placeholder="一句话介绍自己"></textarea></label>
-    ${box('visible',true,'向同校同学公开我的生活习惯与兴趣')}
+    ${box('visible',false,'向同校同学公开我的生活习惯与兴趣')}
     <div class="ob-preview"><span class="label">公开名片预览</span><div id="obCard" class="ob-cardPreview"><b class="pname">你的昵称</b><p class="pintro">填完昵称和偏好后显示</p><div class="tags"><span>习惯未公开</span></div></div></div>
    </section>
    <section class="ob-sec ob-private"><h2>${ic('lock',17)} 3 · 私密资料 <span class="pvTag">仅本人与本校授权管理员可见</span></h2>
     <p class="quiet">只用于核验本校身份，不参与匹配，也不进入任何公开标签。</p>
-    <label class="ob-field">姓名 <input name="realName" maxlength="20" placeholder="虚构姓名即可"></label>
-    <label class="ob-field">学院 <input name="college" maxlength="30" placeholder="所在学院"></label>
-    <label class="ob-field ob-field-row"><span>学号 <input name="studentNo" maxlength="24" placeholder="演示用虚拟学号"></span><small>提交后仅保留在本机</small></label>
+    <label class="ob-field">姓名 <input name="realName" required maxlength="20" placeholder="虚构姓名即可"></label>
+    <label class="ob-field">学院 <input name="college" required maxlength="30" placeholder="所在学院"></label>
+    <label class="ob-field ob-field-row"><span>学号 <input name="studentNo" required maxlength="24" placeholder="演示用虚拟学号"></span><small>请使用虚构信息</small></label>
    </section>
    <section class="ob-sec"><h2>${ic('spark',17)} 4 · 生活偏好 <span class="pvTag soft">用于匹配 · 公开与否由上一步决定</span></h2>
     ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick('ob_'+k,s.fields[k],p[k])).join('')}
@@ -542,8 +553,9 @@ function onboarding(){
     <h3>强禁区 · 不能接受室友有这些行为</h3>${pick('ob_avoid',s.habits,p.avoid,true)}
     <h3>介意项 · 只扣分</h3>${pick('ob_mind',s.habits,p.mind,true)}
    </section>
-   <button type="submit" class="primary wide ob-submit">完成建档，进入选房大厅 ${ic('arrow',16)}</button>
-   <p class="ob-foot quiet">虚构数据 · 本机演示 · 随时可用演示控制重置</p>
+   <p id="obError" role="alert" class="warning" tabindex="-1"></p>
+   <button type="submit" class="primary wide ob-submit" ${s.closed?'disabled':''}>${s.closed?'本轮已截止，暂不能建档':'完成建档，进入选房大厅 '+ic('arrow',16)}</button>
+   <p class="ob-foot quiet">虚构数据 · 本机演示 · 栖望遇见你 · <a href="/admin" target="_blank" rel="noopener">进入学校管理</a></p>
   </form></div>`
  updateObCard()
 }
@@ -552,47 +564,30 @@ function updateObCard(){
  const d=Object.fromEntries(new FormData(f)),vis=f.elements.visible.checked
  $('obCard').querySelector('.pname').textContent=d.nickname?d.nickname:'你的昵称'
  $('obCard').querySelector('.pintro').textContent=d.intro?d.intro:'填完昵称和偏好后显示'
- const tags=vis?publicTagsFrom({sleep:d.sleep,clean:d.clean,study:d.study,social:d.social,likes:f.querySelectorAll('input[name="ob_likes"]:checked')?[...f.querySelectorAll('input[name="ob_likes"]:checked')].map(x=>x.value):[]}):[]
+ const tags=vis?publicTagsFrom({sleep:d.ob_sleep,clean:d.ob_clean,study:d.ob_study,social:d.ob_social,likes:f.querySelectorAll('input[name="ob_likes"]:checked')?[...f.querySelectorAll('input[name="ob_likes"]:checked')].map(x=>x.value):[]}):[]
  $('obCard').querySelector('.tags').innerHTML=tags.length?tags.map(t=>'<span>'+e(t)+'</span>').join(''):'<span>习惯未公开</span>'
 }
-/* 建档提交：本地存昵称+私密字段；偏好走现有 save 写服务端（占位期 save 已支持），切校走容错。 */
 async function submitOnboarding(form){
- const d=Object.fromEntries(new FormData(form))
- const nickname=(d.nickname||'').trim()
- if(!nickname){toast('请填写公开昵称，不能用实名代替');return}
- const sid=obPick||schoolId()
- const arch={nickname,realName:(d.realName||'').trim(),college:(d.college||'').trim(),studentNo:(d.studentNo||'').trim(),actor:s.me.id,done:true,at:Date.now()}
- saveProfile(arch,sid)
- const prefs={intro:d.intro||'',visible:!!d.visible}
- for(const k of Object.keys(s.fields))prefs[k]=d['ob_'+k]||s.fields[k][0]
- for(const k of ['likes','does','avoid','mind']){
-  prefs[k]=[...form.querySelectorAll('input[name="ob_'+k+'"]:checked')].map(x=>x.value)
- }
- if(prefs.avoid.some(x=>prefs.mind.includes(x))){toast('同一项不能既是强禁区又是介意项');return}
- const changed=sid!==schoolId()
- if(changed){try{localStorage.setItem('qiyu-school',sid)}catch{}}
- const finish=()=>{
-  $('onboard').hidden=true;document.body.classList.remove('onboarding')
-  exp=null;tab='lobby';room='';chat='';b=buildings()[0];f=3
-  render();toast('建档完成，欢迎 '+nickname)
- }
- if(changed){
-  try{await api('switchSchool',{schoolId:sid})}catch{}
-  try{const j=await api('sync',{v:-1});applyData(j)}catch{}
- }
- // 服务端建档优先：onboard 成功则由 s.onboarded 持久化；服务端未支持(400/无动作)时回退 save，不阻塞演示
- let onboarded=false
+ if(waiting)return
+ const d=new FormData(form)
+ const values={}
+ for(const k of ['nickname','realName','college','studentNo','intro'])values[k]=d.get(k).trim()
+ for(const k of Object.keys(s.fields))values[k]=d.get('ob_'+k)
+ for(const k of ['likes','does','avoid','mind'])values[k]=d.getAll('ob_'+k)
+ values.visible=d.has('visible')
+ const button=form.querySelector('.ob-submit')
+ waiting=true;button.disabled=true
  try{
-  const j=await api('onboard',{...prefs,nickname,realName:arch.realName,college:arch.college,studentNo:arch.studentNo})
-  applyData(j);onboarded=true
- }catch{}
- if(!onboarded){try{applyData(await api('save',prefs))}catch{}}
- finish()
+  const j=await api('onboard',{...values,schoolId:schoolId()})
+  if(!j.data?.onboarded||!j.data.me||j.data.schoolId!==schoolId())throw Error('未能确认建档，请刷新核对')
+  applyData(j);render();toast('建档完成，欢迎 '+my().name)
+ }catch(err){entryError(err.message)}
+ finally{waiting=false;button.disabled=false}
 }
-let obPick=''
 function profile(){
  const p=my()
  modal('我的生活偏好',`<div class="row">${face(p)}<b>${e(p.name)} · ${buildingShort(p.building)}</b>${btn('pet','装扮小栖','textBtn')}</div>
+ ${s.myPrivate?'<details><summary>我的身份信息 · 仅本人和本校管理员可见</summary><p>'+[s.myPrivate.realName,s.myPrivate.college,s.myPrivate.studentNo].map(e).join(' · ')+'</p></details>':''}
  <form id="profileEdit"><fieldset ${s.closed?'disabled':''}>
  <h3>广场自我介绍</h3><input name="intro" maxlength="72" value="${e(p.intro)}">
  ${box('visible',p.visible,'对同组公开习惯和兴趣。取消后可在协商中指定好友查看')}
@@ -629,22 +624,97 @@ function tick(){
    $('timer').textContent=' · '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0')
  }
 }
+function setLight(t){
+ light.target=((t%24)+24)%24
+ light.play=false
+ if(Math.abs(light.t-light.target)<.001)return
+ lightLast=performance.now()
+ if(!lightRaf)lightRaf=requestAnimationFrame(lightTick)
+}
+function lightPos(t){
+ const h=((t%24)+24)%24,day=h>=6&&h<18
+ const k=day?h-6:(h>=18?h-18:h+6)
+ return {day,prog:clamp01(k/12),el:Math.sin(k/12*Math.PI)}
+}
+function skyUpdate(t){
+ const L=lightInfo(t)
+ const sky=$('sky')||document.querySelector('.sky');if(!sky)return
+ sky.style.backgroundImage='linear-gradient(180deg,'+L.sky[0]+','+L.sky[1]+')'
+}
+function syncLightPanel(){
+ const time=$('lightTime'),angle=$('lightAngle')
+ if(!time)return
+ $('sunTrack').setAttribute('aria-valuenow',String(light.t))
+ const p=lightPos(light.t),L=lightInfo(light.t)
+ if(!lightDrag){time.value=light.t;angle.value=p.day?Math.round(p.prog*180):0}
+ const lab=$('lightNowLabel');if(lab)lab.textContent=fmtT(light.t)
+ const ang=$('lightAngleLabel');if(ang)ang.textContent=p.day?Math.round(p.prog*180)+'°':'—'
+ const dot=$('sunDot');if(dot){dot.className=p.day?'sunDot':'moonDot';dot.style.left=p.prog*100+'%'}
+ const pix=$('skyPreview');if(pix)pix.style.background='linear-gradient(180deg,'+L.sky[0]+','+L.sky[1]+')'
+ const sL=$('skyDot');if(sL){sL.className=p.day?'sun':'moon';sL.style.left=p.prog*100+'%';sL.style.top=Math.round(70-p.el*54)+'%'}
+ const play=$('lightPlayBtn');if(play)play.innerHTML=ic('spark')+(light.play?'暂停流转':'自动流转')
+}
+function lightTick(now){
+ const dt=Math.min(120,(now-lightLast)/1000);lightLast=now
+ if(light.play)light.t=(light.t+dt*.4)%24
+ else{
+  const d=light.target-light.t
+  light.t+=d*Math.min(1,dt*5)
+  if(Math.abs(d)<.001)light.t=light.target
+ }
+ const nightNow=isNight()
+ document.body.classList.toggle('night',nightNow)
+ const icon=$('lightIcon')
+ if(icon&&icon.dataset.n!==(nightNow?'1':'')){icon.dataset.n=nightNow?'1':'';icon.innerHTML=ic(nightNow?'moon':'sun',17)}
+ const lab=$('lightLabel');if(lab)lab.textContent=fmtT(light.t)
+ skyUpdate(light.t)
+ world?.light?.(light.t)
+ if(dialog.open)syncLightPanel()
+ const done=!light.play&&Math.abs(light.target-light.t)<.001
+ lightRaf=done?0:requestAnimationFrame(lightTick)
+}
+function lightPanel(){
+ const p=lightPos(light.t)
+ modal('采光控制',`<p class="quiet">方位按示意图模拟，实际朝向待校方核实。太阳 6:00 东升、12:00 正午、18:00 西落，夜晚由月亮补光。拖动轨迹或滑块，观察寝室窗面采光与天空的连续变化。</p>
+ <div class="skyPreview" id="skyPreview"><i id="skyDot" class="${p.day?'sun':'moon'}" style="left:${p.prog*100}%;top:${Math.round(70-p.el*54)}%"></i></div>
+ <div class="sunTrack" id="sunTrack" role="slider" aria-label="太阳轨迹" aria-valuemin="0" aria-valuemax="24" aria-valuenow="${light.t}"><i class="t0">6:00 · 东升</i><i class="t1">12:00 · 正午</i><i class="t2">18:00 · 西落</i><span id="sunDot" class="${p.day?'sunDot':'moonDot'}" style="left:${p.prog*100}%"></span></div>
+ <div class="lightRow"><span>${ic('clock',16)}时刻</span><input type="range" id="lightTime" min="0" max="24" step=".05" value="${light.t}" aria-label="时刻"><b id="lightNowLabel">${fmtT(light.t)}</b></div>
+ <div class="lightRow"><span>${ic('rotate',16)}太阳方位</span><input type="range" id="lightAngle" min="0" max="180" step="1" value="${p.day?Math.round(p.prog*180):0}" aria-label="太阳方位角"><b id="lightAngleLabel">${p.day?Math.round(p.prog*180)+'°':'—'}</b></div>
+ <div class="lightRow preset">${[['清晨',6.5,'sun'],['正午',12,'sun'],['黄昏',17.5,'sun'],['夜晚',20.5,'moon']].map(([t,v,i])=>btn('lightPreset',ic(i)+t,'soft',v)).join('')}</div>
+ <div class="actions">${btn('lightNow',ic('clock')+'回到此刻','soft')}${btn('lightPlay',ic('spark')+(light.play?'暂停流转':'自动流转'),'primary','','id="lightPlayBtn"')}</div>`,'compact')
+ const time=$('lightTime'),angle=$('lightAngle'),track=$('sunTrack')
+ const onDrag=()=>{lightDrag++}
+ time.addEventListener('pointerdown',onDrag);angle.addEventListener('pointerdown',onDrag)
+ time.addEventListener('input',()=>{setLight(+time.value)})
+ angle.addEventListener('input',()=>{setLight(6+angle.value/180*12)})
+ const pick=e=>setLight(6+clamp01((e.clientX-track.getBoundingClientRect().left)/track.clientWidth)*12)
+ track.addEventListener('pointerdown',e=>{track.setPointerCapture(e.pointerId);pick(e)})
+ track.addEventListener('pointermove',e=>{if(e.buttons)pick(e)})
+ syncLightPanel()
+}
+window.addEventListener('pointerup',()=>lightDrag=0)
+window.addEventListener('pointercancel',()=>lightDrag=0)
+function setCompass(rad){
+ const n=$('compassNeedle')
+ if(n)n.style.transform='rotate('+rad*180/Math.PI+'deg)'
+}
 function toPanel(){
  if(matchMedia('(max-width:800px)').matches)$('panel').scrollIntoView({behavior:'smooth',block:'start'})
 }
 function aBusy(a){return !['close','night','plus','minus','home','turn'].includes(a)}
 document.addEventListener('click',event=>{
  const el=event.target.closest('button[data-act]')
- if(!el||!s)return
+ if(!el||!s||(!s.me&&el.dataset.act!=='obSchool'))return
  if(waiting&&aBusy(el.dataset.act)){toast('正在更新，请稍候');return}
  const {act:a,v}=el.dataset
  const p=my(),r=by(v)
  switch(a){
   case 'close':dialog.close();return
   case 'ok':dialog.close();confirmAct?.();return
-  case 'obSchool':obPick=v;onboarding();return
+  case 'obSchool':return changeSchool(v)
+  case 'logout':ask('退出本次会话？','退出后本机将无法恢复这次建档。已选床位会保留到服务重启。','退出',logout);return
   case 'tab':tab=v;room='';chat='';break
-  case 'overview':world?.act('overview');toast('八栋总览 · 点楼进入，滚轮放大');return
+  case 'overview':world?.act('overview');return
   case 'askBot':campusHelper();return
   case 'admin':tab='admin';room='';chat='';break
   case 'room':lobby(v);break
@@ -652,7 +722,10 @@ document.addEventListener('click',event=>{
   case 'threads':chat='';break
   case 'openChat':chat=v;break
   case 'floor':selectFloor(+v);toPanel();return
-  case 'night':night=!night;break
+  case 'light':lightPanel();return
+  case 'lightPreset':setLight(+v);break
+  case 'lightNow':{const d=new Date();setLight(d.getHours()+d.getMinutes()/60+.0001);break}
+  case 'lightPlay':light.play=!light.play;light.target=light.t;lightLast=performance.now();if(!lightRaf)lightRaf=requestAnimationFrame(lightTick);break
   case 'building':modal('浏览公寓',buildings().map(n=>btn('changeBuilding',ic('home')+(n===b?'本楼选房':buildingName(n)+' · 示意浏览'),'soft wide',n)).join(''),'compact');return
   case 'changeBuilding':dialog.close();pickBuilding(v);return
   case 'image':modal(buildingShort(buildings()[0])+' · 实景参考','<img class="real" src="/campus.jpg" alt="宿舍楼实景"><p class="quiet">队伍提供的实景照片。楼层、房号和可选床位均为演示示意，具体以本校配置为准。</p>');return
@@ -680,16 +753,17 @@ document.addEventListener('click',event=>{
   case 'ask':return run('ask',{chat})
   case 'actor':return run('actor',{id:v},()=>{exp=null;lobby(my().room||'');toast('正在以'+my().name+'的身份体验')})
   case 'finish':ask('现在截止选房？','将锁定自选床位，按双向禁区、可用床位和习惯偏好，为所有未入住的同学分房。本轮仅能通过重置重新开放。','确认分配',()=>run('finish',{},()=>{lobby(my().room||'');toast('分配完成 · '+s.remaining+' 人待协调')}));return
-  case 'reset':ask('重置本轮演示？','这会恢复初始虚构名册，当前选房和群聊将清空。','恢复初始演示',()=>run('reset',{},()=>{night=false;b=7;selectFloor(3);world?.act('home')}));return
+  case 'reset':ask('重置本轮演示？','这会恢复初始虚构名册，当前选房和群聊将清空。','恢复初始演示',()=>run('reset',{},()=>{setLight(12);b=7;selectFloor(3);world?.act('home')}));return
   case 'setup':{
     const data=Object.fromEntries(new FormData($('config')))
-    ask('重建演示楼栋？','按选定容量重新生成模拟数据，当前群聊与选房记录将清空。','重建',()=>run('setup',{...data,cap:+data.cap,perFloor:+data.perFloor},()=>{night=false;b=7;selectFloor(3);world?.act('home')}));return
+    ask('重建演示楼栋？','按选定容量重新生成模拟数据，当前群聊与选房记录将清空。','重建',()=>run('setup',{...data,cap:+data.cap,perFloor:+data.perFloor},()=>{setLight(12);b=7;selectFloor(3);world?.act('home')}));return
   }
   case 'explain':dialog.close();el.disabled=true;el.textContent='正在生成…';return run('explain')
   default:world?.act(a);return
  }
  render();if(['room','tab'].includes(a))toPanel()
 })
+dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 dialog.addEventListener('click',evt=>{if(evt.target===dialog&&evt.clientX<dialog.getBoundingClientRect().left)dialog.close()})
 document.addEventListener('submit',evt=>{
  evt.preventDefault()
@@ -719,18 +793,23 @@ async function refresh(){
 async function boot(){
  const start=api('start')
  try{
-   const {campus}=await import('./scene.js')
+   const {campus,lightAt}=await import('./scene.js')
+   lightFn=lightAt;skyUpdate(light.t)
    /* campus(host, 选层回调, 选楼回调)：选楼回调按 06 约定新增，王的 scene 未实现前传参也无副作用 */
-   world=campus($('stage'),n=>{if(s){selectFloor(n);toPanel()}},n=>{if(s)pickBuilding(n)})
+   world=campus($('stage'),n=>{if(s?.me){selectFloor(n);toPanel()}},n=>{if(s?.me)pickBuilding(n)})
+   world.onview=setCompass
  }catch(error){
    console.warn('WebGL 不可用',error);fallback=true
    $('stage').innerHTML='<img class="realFallback" src="/campus.jpg" alt="宿舍楼实景">'
  }
  try{
   applyData(await start)
-  if(needOnboarding()){
-   obPick=schoolId();onboarding();document.body.classList.add('onboarding');$('onboard').hidden=false
-  }else render()
+  // 清除旧版仅用于演示的本地身份副本。
+  try{
+   for(const id of new Set(['ZTBU','DEMO',...schools().map(x=>x.id)]))localStorage.removeItem('qiyu-profile:'+id)
+   localStorage.removeItem('qiyu-school')
+  }catch{}
+  render()
   window.setInterval(refresh,1500);window.setInterval(tick,1000)
  }catch(err){$('panel').innerHTML='<h2>暂时无法连接本机服务</h2><p>请运行启动脚本后重新加载。</p>';console.error(err)}
 }

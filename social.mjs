@@ -30,8 +30,8 @@ const newsList = (s) => s.news || (s.news = [])
 // 公开名片白名单：昵称、自愿介绍、公开兴趣与习惯。realName / studentNo / college 永不输出。
 export function publicCard(person, viewer) {
   if (!person) return null
-  const likes = Array.isArray(person.likes) ? [...person.likes] : []
-  const shared = viewer ? common(viewer, person) : []
+  const likes = person.visible && Array.isArray(person.likes) ? [...person.likes] : []
+  const shared = viewer?.visible && person.visible ? common(viewer, person) : []
   return {
     id: person.id,
     name: person.name, // 始终是虚构昵称
@@ -109,7 +109,7 @@ export function socialAction(s, p, d = {}) {
     if (!target) fail(ERR.INVALID_TARGET, '目标同学不存在')
     if (target.id === me.id) fail(ERR.INVALID_TARGET, '不能和自己开私聊')
     if ((target.school || 'ZTBU') !== school) fail(ERR.CROSS_SCHOOL, '不能跨校私聊')
-    if (!common(me, target).length) fail(ERR.NO_COMMON, '你们没有公开的共同兴趣')
+    if (!me.visible || !target.visible || !common(me, target).length) fail(ERR.NO_COMMON, '你们没有公开的共同兴趣')
     let t = dms(s).find((x) => x.school === school && pairKey(...x.pair) === pairKey(me.id, target.id))
     if (!t) {
       // 标题只用双方公开昵称，不含真实姓名、学号或「本人」字样；双向打开同一条。

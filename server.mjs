@@ -1,3 +1,4 @@
+import {schoolAPI,localOptions} from './school-api.mjs'
 import {activityData,activity} from './activities.mjs'
 import {socialView,socialAction,newsView,newsAction,seedSocial} from './social.mjs'
 import {createServer} from 'node:http'
@@ -6,6 +7,7 @@ import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
+Object.assign(files,{'/admin':'admin.html','/admin-ui.js':'admin-ui.js','/admin.css':'admin.css'})
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
 const fail=msg=>{throw new Error(msg)}
 function assert(cond,msg='请求数据不正确'){if(!cond)fail(msg)}
@@ -60,9 +62,9 @@ function apply(s,p,a,d){
  if(a==='pet'){assert([0,1,2,3,4].includes(d.n));p.pet=d.n;return s}
  if(activity(s,p,d))return s
  /* 社交动作(广场私聊/校闻发布):未处理返回 false,交回原流程 */
-  const soc=socialAction(s,p,d)
-  if(soc!==false){if(soc&&soc.threadId){d.open=soc.threadId;s.__thread=soc.threadId}return s}
-  if(a==='socialThread'){s.__thread=d.threadId;return s}
+  const soc=p?socialAction(s,p,d):false
+  if(soc!==false){if(soc&&soc.threadId){d.open=soc.threadId}return s}
+  if(a==='socialThread'){d.open=d.threadId;return s}
  const ongoing=s.chats.find(c=>c.id===d.chat&&c.move)
  assert(!s.closed||(ongoing&&['send','permit','ask'].includes(a))||['share','unshare'].includes(a),'本轮选房已截止')
  switch(a){
@@ -125,7 +127,7 @@ function apply(s,p,a,d){
 }
 const short=p=>({id:p.id,name:p.name})
 function card(p,viewer){return {...short(p),intro:p.intro,tags:p.visible||p.id===viewer.id||p.shared.includes(viewer.id)?[p.sleep+' 睡',p.clean+'打扫',p.study,p.social,...p.likes]:[]}}
-export function view(s,p,version,ai=false){
+export function view(s,p,version,ai=false,demo=true,threadId){
  const chats=s.chats.filter(c=>canChat(s,p,c)).map(c=>({
   ...c,joined:s.people[c.applicant].room===c.room,person:card(s.people[c.applicant],p),
   members:c.members.map(id=>short(s.people[id])),
@@ -145,14 +147,11 @@ export function view(s,p,version,ai=false){
  })
  const activities=activityData(s,p)
  const social=socialView(s,p,{tab:'all'})
- if(s.__thread){
-   try{social.thread=socialView(s,p,{tab:'thread',threadId:s.__thread}).thread}catch{}
-   s.__thread=null
- }
+ if(threadId)social.thread=socialView(s,p,{tab:'thread',threadId}).thread
  const news=newsView(s,p).news
- const users=[...activities.invites.map(i=>i.peer.id),...chats.flatMap(c=>[c.applicant,...c.members.map(m=>m.id)]),'lin','zhou','xu','le','mu','qin',...s.rooms['7-301'].ids,...s.rooms['7-302'].ids,...s.chats.filter(c=>c.applicant===p.id).flatMap(c=>c.members)]
+ const users=demo?[...activities.invites.map(i=>i.peer.id),...chats.flatMap(c=>[c.applicant,...c.members.map(m=>m.id)]),'lin','zhou','xu','le','mu','qin',...s.rooms['7-301'].ids,...s.rooms['7-302'].ids,...s.chats.filter(c=>c.applicant===p.id).flatMap(c=>c.members)]:[]
  const stats=Object.values(s.people)
- const pools=[7,8].map(b=>{
+ const pools=(s.config.buildings||[7,8]).map(b=>{
   const list=rooms.filter(r=>r.building===b)
   const beds=list.reduce((n,r)=>n+r.cap,0),used=list.reduce((n,r)=>n+r.used,0)
   const need=stats.filter(x=>x.building===b&&!x.room).length
@@ -179,8 +178,9 @@ export async function explain(facts,request=fetch){
  }catch{}
  return {...fallback,source:'规则说明 · 模型暂不可用'}
 }
-export function app(){
- let state=fullCampus(),version=1
+export function app(options={}){
+ const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain})
+ let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
   if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
@@ -204,6 +204,8 @@ export function app(){
     assert(req.headers['content-type']==='application/json')
     let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;assert(raw.length<=16000)}
     const d=JSON.parse(raw),a=d.action
+    assert(typeof a==='string')
+    if(handle)return send(200,await handle(req.headers['x-session'],d))
     tick()
     if(sessions.size>512)sessions.delete(sessions.keys().next().value)
     let token=req.headers['x-session'],who=sessions.get(token)
@@ -239,13 +241,13 @@ export function app(){
         p=state.people.lin
       }else p=state.people[p.id]
     }
-    return send(200,{token,open:d.open,data:view(state,p,version,!!process.env.DEEPSEEK_API_KEY)})
-  }catch(err){return send(400,{error:/^[\u4e00-\u9fa5]/.test(err.message)?err.message:'操作未完成，请检查输入'})}
+    return send(200,{token,open:d.open,data:view(state,p,version,!!process.env.DEEPSEEK_API_KEY,true,['dmOpen','dmSend','socialThread'].includes(a)?d.open:undefined)})
+  }catch(err){return send([401,403,409].includes(err.status)?err.status:400,{error:/^[\u4e00-\u9fa5]/.test(err.message)?err.message:'操作未完成，请检查输入'})}
  })
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||7317)
- const server=app()
+ const server=app(localOptions())
  server.on('error',err=>{console.error(err.code);process.exitCode=1})
- server.listen(port,'127.0.0.1',()=>console.log('七号公寓  http://127.0.0.1:'+port))
+ server.listen(port,'127.0.0.1',()=>console.log('栖遇  http://127.0.0.1:'+port))
 }

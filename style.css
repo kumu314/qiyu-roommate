@@ -227,3 +227,32 @@ body.night .hereTag{background:#1d5143}
 .grantState{display:flex;align-items:center;gap:5px;font-weight:600}
 .grantState.on{color:#10685e}
 @media(max-width:800px){.steps{padding:12px 12px 10px}.steps p{font-size:13px}.stepsTag{margin-left:0}}
+
+/* 采光控制：天空层与采光面板 */
+.sky{position:absolute;inset:0;pointer-events:none}
+.sky:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.4;background-image:radial-gradient(#61969c4d .9px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(0deg,#000,transparent 70%)}
+.night .sky:after{background-image:radial-gradient(#fff9f76b 1px,transparent 1px);background-size:73px 93px;mask-image:linear-gradient(#000,transparent 64%)}
+.topTools{gap:10px}
+.lightStack{display:flex;flex-direction:column;align-items:center;gap:7px}
+.compass{width:42px;height:42px;filter:drop-shadow(0 2px 6px #204e5512)}
+.lightBtn{border:1px solid #dce6e4;border-radius:12px;height:38px;padding:0 11px;gap:8px;background:#ffffffd9;min-width:88px;font-size:13px;font-variant-numeric:tabular-nums;color:#36535b}
+.lightBtn:hover{background:#deede9}
+.lightBtn span{display:inline-flex;align-items:center}
+.skyPreview{height:118px;border-radius:16px;box-shadow:inset 0 0 0 1px #d8e4e0;position:relative;overflow:hidden;margin:2px 0 12px}
+.skyPreview .sun,.skyPreview .moon{position:absolute;transform:translate(-50%,-50%);border-radius:50%}
+.skyPreview .sun{width:34px;height:34px;background:radial-gradient(circle at 38% 36%,#fff7d6,#ffd97a 58%,#ffb84d);box-shadow:0 0 26px 10px #ffd98c80}
+.skyPreview .moon{width:26px;height:26px;background:radial-gradient(circle at 40% 38%,#fdfeff,#cfd9f5 62%,#aab8e8);box-shadow:0 0 22px 8px #c9d4ff66}
+.sunTrack{position:relative;height:46px;border-radius:12px;margin:6px 0 12px;background:linear-gradient(90deg,#ffb25e,#ffe9b0 26%,#bfe3f7 50%,#ffe9b0 74%,#ff9d5c);box-shadow:inset 0 0 0 1px #e8d9bd;cursor:crosshair;touch-action:none}
+.sunTrack i{position:absolute;top:4px;font:600 10px/1 Arial;color:#7a5a2e;font-style:normal;transform:translateX(-50%)}
+.sunTrack .t0{left:3%}.sunTrack .t1{left:50%}.sunTrack .t2{left:97%}
+.sunDot,.moonDot{position:absolute;bottom:6px;transform:translateX(-50%);border-radius:50%;pointer-events:none}
+.sunDot{width:20px;height:20px;background:radial-gradient(circle at 38% 36%,#fff9e0,#ffd675 60%,#ffad3d);box-shadow:0 0 14px 4px #ffcf7a99}
+.moonDot{width:16px;height:16px;background:radial-gradient(circle at 40% 38%,#ffffff,#c3cff0 64%,#9fb0e4);box-shadow:0 0 12px 3px #b7c6ff88}
+.lightRow{display:flex;align-items:center;gap:10px;margin:12px 0;color:#36535b;font-size:14px}
+.lightRow>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.lightRow input{flex:1;accent-color:#e6962f;margin:0}
+.lightRow b{min-width:48px;text-align:right;font:700 13px/1 Arial;font-variant-numeric:tabular-nums}
+.lightRow.preset{gap:8px}.lightRow.preset button{flex:1;min-height:40px;gap:6px}
+@media(max-width:800px){.lightBtn{height:32px;min-width:74px;padding:0 9px;font-size:12px}.skyPreview{height:96px}.compass{width:34px;height:34px}.lightStack{gap:5px}}
+#obError:empty{display:none}
+#sideAdmin a{color:inherit;text-decoration:none;font-size:14px}
