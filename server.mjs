@@ -286,7 +286,9 @@ export async function matchAnswer(s,p,d,request=fetch){
   :{...fallback,source:'规则说明（'+(r.reason||'模型暂不可用')+'）',reason:r.reason||'模型暂不可用',matches,ms:r.ms}
 }
 export function app(options={}){
- const PUBLIC=!!process.env.QIYU_PUBLIC
+ // 绑定回环地址时仅服务本机；BIND/QIYU_PUBLIC 指向外部时按实际域名放行 Host，但仍做同源 Origin 校验。
+ const bind=options.bind||process.env.BIND||(process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1')
+ const loopback=bind==='127.0.0.1'||bind==='localhost'
  const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent,matchAnswer})
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
@@ -300,9 +302,11 @@ export function app(options={}){
   const send=(status,o)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(o))}
   try{
     const host=req.headers.host
-    if(!PUBLIC){
-      assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
-      if(req.headers.origin)assert(req.headers.origin==='http://'+host,'跨站访问被拒绝')
+    if(loopback)assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
+    if(req.headers.origin){
+      let origin
+      try{origin=new URL(req.headers.origin)}catch{}
+      assert(origin&&origin.host===host,'跨站访问被拒绝')
     }
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&Object.hasOwn(files,path)){
@@ -363,7 +367,8 @@ export function app(options={}){
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||7317)
- const server=app(localOptions())
+ const bind=process.env.BIND||(process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1')
+ const server=app({...localOptions(),bind})
  server.on('error',err=>{console.error(err.code);process.exitCode=1})
- server.listen(port,process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1',()=>console.log('栖遇  http://127.0.0.1:'+port))
+ server.listen(port,bind,()=>console.log('栖遇  http://127.0.0.1:'+port))
 }

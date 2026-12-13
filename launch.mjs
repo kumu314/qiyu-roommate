@@ -2,10 +2,11 @@ import './env.mjs' // 必须最先：加载项目根 .env（已 gitignore），�
 import {localOptions} from './school-api.mjs'
 import {app} from './server.mjs'
 import {spawn} from 'node:child_process'
-const server=app(localOptions())
+// BIND 优先（平台部署），其次 QIYU_PUBLIC（兼容旧的公网开关），默认仅本机。
+const bind=process.env.BIND||(process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1')
+const server=app({...localOptions(),bind})
 let port=Number(process.env.PORT)||7317
-const PUBLIC=!!process.env.QIYU_PUBLIC
-const open=()=>server.listen(port,PUBLIC?'0.0.0.0':'127.0.0.1')
+const open=()=>server.listen(port,bind)
 server.on('error',e=>{
  if(e.code==='EADDRINUSE'&&port<7330){port++;return open()}
  console.error('无法启动本机服务',e.code);process.exitCode=1

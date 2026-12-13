@@ -10,17 +10,20 @@ const equal=(a,b)=>{
  return left.length===right.length&&timingSafeEqual(left,right)
 }
 export function newCodes(){
- return Object.fromEntries(schools.map(c=>[c.schoolId,randomBytes(6).toString('hex')]))
+ // 部署环境可用 ADMIN_CODE 固定管理口令；未设置时仍每次启动随机生成。
+ const fixed=process.env.ADMIN_CODE
+ return Object.fromEntries(schools.map(c=>[c.schoolId,fixed||randomBytes(6).toString('hex')]))
 }
 export function localOptions(argv=process.argv){
  if(argv.includes('--demo')){console.log('独立演示模式 · 仅限虚构身份，未启用校管接口');return {demo:true}}
  const codes=newCodes()
- // 公网部署可用 QIYU_ADMIN_CODES 固定口令（逗号分隔、按学校顺序，每项>=8位）；不设则每次随机。默认本机行为不变。
- if(process.env.QIYU_PUBLIC&&process.env.QIYU_ADMIN_CODES){
+ // 公网部署（BIND 或 QIYU_PUBLIC）可用 QIYU_ADMIN_CODES 固定口令（逗号分隔、按学校顺序，每项>=8位）；不设则每次随机。
+ const pub=!!(process.env.QIYU_PUBLIC||(process.env.BIND&&!['127.0.0.1','localhost'].includes(process.env.BIND)))
+ if(pub&&process.env.QIYU_ADMIN_CODES){
    const arr=process.env.QIYU_ADMIN_CODES.split(',').map(s=>s.trim()).filter(Boolean)
    schools.forEach((c,i)=>{if(arr[i]&&arr[i].length>=8)codes[c.schoolId]=arr[i]})
  }
- console.log('管理端路径 /admin · '+(process.env.QIYU_PUBLIC?'公网模式，请妥善保管以下管理口令':'仅限本机，请勿分享以下本次启动口令'))
+ console.log('管理端路径 /admin · '+(pub?'公网模式，请妥善保管以下管理口令':'仅限本机，请勿分享以下本次启动口令'))
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
  return {codes}
 }
@@ -51,7 +54,7 @@ export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,
    checkInput(campuses.has(d.schoolId),'学校不存在')
    if(a==='adminLogin'){
     checkInput(!session.studentIds.size,'请另开管理端会话',403)
-    checkInput(typeof codes[d.schoolId]==='string'&&codes[d.schoolId].length>=8&&equal(d.code,codes[d.schoolId]),'学校或管理员口令不正确',403)
+    checkInput(typeof codes[d.schoolId]==='string'&&codes[d.schoolId].length>=(process.env.ADMIN_CODE?1:8)&&equal(d.code,codes[d.schoolId]),'学校或管理员口令不正确',403)
    }
    session.threadId=undefined;session.schoolId=d.schoolId;session.admin=a==='adminLogin'
    token=rotate(session,token)
