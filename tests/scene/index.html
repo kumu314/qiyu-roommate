@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>栖遇 · 宿舍区三维联调</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;background:#f3f7f6;color:#183c41;--paper:#fff;--line:#dfebe7;--muted:#637f82;--tint:#e2f2ed;--accent:#09685c}
+body.dark{background:#132638;color:#f4fafb;--paper:#1e3446;--line:#345265;--muted:#bbced8;--tint:#304f5b;--accent:#89e6d3}
+button,select{font:inherit;color:inherit;background:var(--paper);cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:8px 13px;white-space:nowrap}
+button:hover,button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+button:focus-visible,select:focus-visible{outline:3px solid #dfa348}
+header,nav,.row,.tools,.stats{display:flex;align-items:center;gap:10px}
+header{height:72px;padding:0 24px;gap:20px;background:var(--paper);border-bottom:1px solid var(--line)}
+header b{font-size:23px;letter-spacing:.08em;color:var(--accent)}
+header span{color:var(--muted);font-size:14px}
+header select{margin-left:auto;font-size:14px}
+main{display:grid;grid-template-columns:122px minmax(0,1fr) 302px;gap:14px;padding:16px;height:calc(100dvh - 72px)}
+aside,section{overflow:hidden;border:1px solid var(--line);border-radius:20px;background:var(--paper)}
+aside{display:flex;flex-direction:column;padding:20px 16px;gap:12px}
+section{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(ellipse at 55% 62%,#f9faf0,#e4f1f2 56%,#d5e6ef);border-color:transparent}
+.dark section{background:radial-gradient(ellipse at 60% 60%,#4b5f7e,#253d5b 60%,#172c46)}
+h1,h2,p{margin:0}
+h2{font-size:16px}h1{font-size:clamp(20px,2vw,30px);letter-spacing:.02em}
+#stage{position:relative;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.row{justify-content:space-between;padding:20px 22px 0}
+small,.stats,p{color:var(--muted);font-size:13px}
+nav{flex-wrap:wrap;justify-content:center;gap:5px}
+nav button{padding:5px 9px}
+.tools{justify-content:center;padding:0 12px 20px;flex-wrap:wrap;gap:6px}
+.tools button{font-size:14px;padding:7px 10px}
+#buildings,#rooms{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a7c4c0 transparent}
+#buildings{display:grid;gap:9px;max-height:calc(100% - 38px)}
+#buildings button{width:100%;padding:14px 0;border:0;background:transparent}
+#buildings button[aria-pressed=true],#buildings button:hover{background:var(--tint)}
+#rooms{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));padding:2px 5px 8px 1px}
+#rooms button{padding:12px 8px;display:flex;justify-content:space-around;align-items:center}
+#rooms b{font-size:17px}
+#rooms small{font-size:12px}
+#rooms [aria-pressed=true],#buildings [aria-pressed=true]{border-color:var(--accent);font-weight:700}
+#rooms [aria-pressed=true]{outline:1px solid var(--accent)}
+.stats{justify-content:space-between}
+#result{border-top:1px solid var(--line);padding-top:11px;line-height:1.75}
+#result b{color:var(--accent)}
+#buildingName{font-weight:700;font-size:19px}
+#closeRound{font-weight:600;color:var(--accent);background:var(--tint)}
+#overview{font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:1040px){main{grid-template-columns:96px minmax(0,1fr) 245px;gap:8px;padding:8px}aside{padding:16px 10px}header{gap:10px;padding:0 13px}.row{padding:14px 12px 0}.tools button{font-size:13px;padding:6px 8px}}
+@media(max-width:800px){header{height:auto;flex-wrap:wrap;padding:10px;gap:8px}header span{display:none}header select{max-width:45%;padding:6px}main{display:flex;flex-direction:column;height:auto}section{order:-1;height:max(460px,65dvh)}#buildings{display:flex;overflow:auto;padding:2px}#buildings button{min-width:64px;padding:8px 5px}aside:first-child h2{display:none}aside:first-child{padding:5px}#rooms{max-height:280px;grid-template-columns:repeat(3,minmax(0,1fr))}header button{font-size:13px;padding:6px 8px}.tools{padding:0 6px 12px}.row{padding:12px 10px 0}.row small{font-size:12px}}
+@media(max-width:480px){header{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}header b{font-size:21px}header select{max-width:100%;width:100%;font-size:12px}header button{font-size:13px;padding:5px}header span{display:none}.row small{font-size:11px}#rooms button{padding:10px 2px}#rooms b{font-size:15px}}
+</style>
+<header>
+  <b>栖遇</b><span>三维联调 · 模拟房源</span>
+  <select id="school" aria-label="切换学校"><option value="ZTBU">郑州工商学院 · 兰考校区</option><option value="DEMO">示例学校 · 虚构</option></select>
+  <button id="night">切换夜景</button><button id="closeRound">模拟截止</button>
+</header>
+<main>
+  <aside><h2>宿舍楼</h2><div id="buildings"></div></aside>
+  <section>
+    <div class="row"><div><h1 id="title"></h1><small id="hint"></small></div><button id="overview">返回总览</button></div>
+    <div id="stage"></div>
+    <div class="tools"><button data-op="minus" aria-label="缩小">−</button><button data-op="plus" aria-label="放大">＋</button><button data-op="turn">旋转 90°</button><button data-op="home">复位</button></div>
+  </section>
+  <aside>
+    <div id="buildingName"></div>
+    <nav id="floors" aria-label="选择楼层"></nav>
+    <div class="stats"><span id="count"></span><span id="study"></span></div>
+    <div id="rooms"></div>
+    <p id="result" aria-live="polite"></p>
+  </aside>
+</main>
+<script type="module">
+import { campus } from '../../scene.js'
+const $ = id => document.getElementById(id)
+let state, building, floor, selected, overview, night = false
+const world = campus($('stage'), chooseFloor, chooseBuilding)
+
+function fixture(schoolId) {
+  const demo = schoolId === 'DEMO'
+  const config = { schoolId, buildings: demo ? [7,8] : [1,2,3,4,5,6,7,8],
+    floors: 6, perFloor: demo ? 8 : 35, cap: demo ? 4 : 6 }
+  const rooms = []
+  const studyRooms = []
+  for (const building of config.buildings) {
+    for (let floor = 1; floor <= config.floors; floor++) {
+      if (floor % 2) studyRooms.push({ building, id: building + '-S' + (floor + 1) / 2, serves: [floor, floor + 1] })
+      for (let i = 1; i <= config.perFloor; i++) {
+        const no = floor * 100 + i
+        const used = (building + floor * 2 + i * 3) % (config.cap + 1)
+        rooms.push({ building, floor, no, id: building + '-' + no, used, cap: config.cap })
+      }
+    }
+  }
+  return { version: 1, config, rooms, studyRooms, closed: false }
+}
+
+function buttons(host, list, action, label, active) {
+  host.replaceChildren(...list.map(value => {
+    const button = document.createElement('button')
+    button.innerHTML = label(value)
+    button.setAttribute('aria-pressed', String(active(value)))
+    button.onclick = () => action(value)
+    return button
+  }))
+}
+
+function render() {
+  $('title').textContent = overview ? '宿舍区总览' : building + ' 号公寓 · ' + floor + ' 层'
+  $('hint').textContent = overview ? '点击楼栋或楼号进入 · 滚轮缩放' : '点击外墙选层 · 拖动旋转 · 滚轮缩放'
+  $('overview').hidden = overview
+  $('closeRound').textContent = state.closed ? '重新开放' : '模拟截止'
+  $('night').textContent = night ? '切换日景' : '切换夜景'
+  document.body.classList.toggle('dark', night)
+  $('buildingName').textContent = building + ' 号楼 · ' + floor + ' 层'
+  buttons($('buildings'), state.config.buildings, chooseBuilding, n => n + ' 号楼', n => n === building)
+  buttons($('floors'), Array.from({length:state.config.floors}, (_,i) => i+1), chooseFloor, n => n + 'F', n => n === floor)
+  const list = state.rooms.filter(r => r.building === building && r.floor === floor)
+  $('count').textContent = list.length + ' 间寝室'
+  const study = state.studyRooms.find(s => s.building === building && s.serves.includes(floor))
+  $('study').textContent = '自习室 · ' + study.serves.join('–') + ' 层共用'
+  buttons($('rooms'), list, room => {
+    selected = room.id
+    detail()
+  }, room => '<b>' + room.no + '</b><small>' + (room.cap === room.used ? '已满' : '余 ' + (room.cap - room.used) + ' 床') + '</small>', room => selected === room.id)
+  const room = list.find(r => selected === r.id)
+  $('result').innerHTML = room ? '<b>' + room.id + '</b>　已住 ' + room.used + ' / ' + room.cap + ' 床<br>窗灯仅表示整层入住概况。' : '模拟房源 · 窗灯显示楼层入住概况。<br>在列表中点房号查看余床。'
+  world.update(state, floor, building, night, selected)
+}
+function detail() {
+  if (overview) world.act('detail')
+  overview = false
+  render()
+}
+function chooseBuilding(id) {
+  building = id
+  selected = ''
+  detail()
+  $('rooms').scrollTop = 0
+}
+function chooseFloor(n) {
+  floor = n
+  selected = ''
+  detail()
+  $('rooms').scrollTop = 0
+}
+async function openOverview() {
+  selected = ''
+  overview = true
+  render()
+  if (await world.act('overview') === false) {
+    overview = false
+    render()
+  }
+}
+function switchSchool() {
+  state = fixture($('school').value)
+  building = 7
+  floor = 3
+  $('rooms').scrollTop = 0
+  openOverview()
+}
+$('school').onchange = switchSchool
+$('overview').onclick = openOverview
+$('night').onclick = () => { night = !night; render() }
+$('closeRound').onclick = () => { state.closed = !state.closed; state.version++; render() }
+for (const button of document.querySelectorAll('[data-op]')) button.onclick = () => world.act(button.dataset.op)
+switchSchool()
+</script>
+</html>

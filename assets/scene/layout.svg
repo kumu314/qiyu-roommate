@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="810" viewBox="0 0 1100 810" role="img" aria-labelledby="title desc">
+<title id="title">兰考校区一至八号公寓楼位示意</title>
+<desc id="desc">按队内手绘图，左侧自上至下为五六、三四、一二号楼，隔路右侧为八号与七号楼。地理北向待核实。</desc>
+<style>
+text {font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#183c42}
+.name {font-size:22px;font-weight:700;text-anchor:middle;fill:white}
+.note {font-size:17px;fill:#385c61}
+</style>
+<rect width="1100" height="810" fill="#f7f9f6"/>
+<text x="52" y="62" font-size="33" font-weight="bold">兰考校区 · 公寓楼位示意</text>
+<text x="52" y="101" class="note">沿用手绘图上下左右方向　｜　地理北向、楼头朝向及距离待核实</text>
+<rect x="48" y="133" width="1004" height="503" rx="22" fill="#dce9dc"/>
+<path d="M596 133V636 M48 607H1052 M48 151H1052 M596 378H1052" stroke="#fdfdf9" stroke-width="23"/>
+<path d="M596 133V636 M48 607H1052 M48 151H1052 M596 378H1052" stroke="#a9bbba" stroke-width="2" stroke-dasharray="10 9"/>
+<g fill="#8b5145">
+<rect x="83" y="231" width="211" height="65" rx="5"/><rect x="337" y="173" width="211" height="65" rx="5"/>
+<rect x="83" y="368" width="211" height="65" rx="5"/><rect x="337" y="310" width="211" height="65" rx="5"/>
+<rect x="83" y="505" width="211" height="65" rx="5"/><rect x="337" y="447" width="211" height="65" rx="5"/>
+<rect x="681" y="260" width="290" height="65" rx="5"/><rect x="681" y="447" width="290" height="65" rx="5" fill="#106e64"/>
+</g>
+<g class="name">
+<text x="188" y="272" class="name">5 号楼</text><text x="442" y="214" class="name">6 号楼</text>
+<text x="188" y="409" class="name">3 号楼</text><text x="442" y="351" class="name">4 号楼</text>
+<text x="188" y="546" class="name">1 号楼</text><text x="442" y="488" class="name">2 号楼</text>
+<text x="826" y="301" class="name">8 号楼</text><text x="826" y="488" class="name">7 号楼</text>
+</g>
+<text x="83" y="664" class="note">↓ 图下方为餐厅方向</text><text x="681" y="664" class="note">↓ 图下方为校园绿地方向</text>
+<text x="52" y="716" class="note">楼位依据　队内手绘图 9f45585e2cd4104759a0223091b2c7c9.jpeg，取 06 约定的 1–8 号楼。</text>
+<text x="52" y="749" class="note">外观依据　项目 campus.jpg 可读“七号公寓”。队内五号公寓实拍辅助核对墙面、屋檐与玻璃带。</text>
+<text x="52" y="782" class="note">各栋长边按图横向示意。道路经过简化，楼间距为展示留白。校方校区地图页仅用于核对校区信息。</text>
+</svg>
