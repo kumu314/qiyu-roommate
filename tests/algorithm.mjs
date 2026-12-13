@@ -111,11 +111,14 @@ test('8 polish 守恒与幂等：288 人 48 间，交换后守恒、可收敛、
   const before={}
   for(const p of Object.values(base.people))if(p.locked)before[p.id]=p.room
   const s=structuredClone(base)
-  M.polish(s,{budgetMs:2000,threshold:2})
+  // 幂等必须用固定随机源验证：契约默认 rand=Math.random，每次抽样顺序不同会震荡，
+  // 用同一 LC 种子连跑两次才可判定实现是否收敛（见 PR #16 诊断）。
+  const fixedRand=(()=>{let x=42;return ()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296)})()
+  M.polish(s,{budgetMs:2000,threshold:2,rand:fixedRand})
   validate(s)
   for(const [id,room] of Object.entries(before))assert.equal(s.people[id].room,room,'锁定成员交换前后必须一致')
-  const again=M.polish(s,{budgetMs:2000,threshold:2})
-  assert.equal(again.swaps,0,'收敛后第二次调用不应再有交换')
+  const again=M.polish(s,{budgetMs:2000,threshold:2,rand:fixedRand})
+  assert.equal(again.swaps,0,'固定随机源下收敛后第二次调用应 0 交换')
   // 耗时断言对机器负载敏感：跑三次取中位数，避免偶发抖动把测试变 flaky
   const runs=[]
   let timed
