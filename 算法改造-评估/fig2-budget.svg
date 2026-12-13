@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1040" viewBox="0 0 1800 1040">
+<rect width="1800" height="1040" fill="#ffffff"/>
+<text x="120" y="72" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="42" font-weight="700" fill="#193a3d">局部搜索预算与最弱一对</text>
+<text x="120" y="118" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#5d7a7d">同一批 20 个种子 · 从同一个分配结果出发，只改局部搜索时间预算</text>
+<text x="120" y="156" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#5d7a7d">横轴为单次调用的预算上限（毫秒），0 表示不跑局部搜索；纵轴从 0 起</text><line x1="120" y1="820" x2="1710" y2="820" stroke="#e2ecea"/>
+<text x="104" y="828" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">0</text><line x1="120" y1="696" x2="1710" y2="696" stroke="#e2ecea"/>
+<text x="104" y="704" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">20</text><line x1="120" y1="572" x2="1710" y2="572" stroke="#e2ecea"/>
+<text x="104" y="580" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">40</text><line x1="120" y1="448" x2="1710" y2="448" stroke="#e2ecea"/>
+<text x="104" y="456" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">60</text><line x1="120" y1="324" x2="1710" y2="324" stroke="#e2ecea"/>
+<text x="104" y="332" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">80</text><line x1="120" y1="200" x2="1710" y2="200" stroke="#e2ecea"/>
+<text x="104" y="208" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">100</text><line x1="120" y1="820" x2="1710" y2="820" stroke="#b9cecb" stroke-width="2"/>
+<path d="M120 458.54 L438 399.64000000000004 L756 368.64 L1074 354.3800000000001 L1392 345.7 L1710 341.98" fill="none" stroke="#7fb3a6" stroke-width="5" stroke-dasharray="12 10"/>
+<path d="M120 514.96 L438 443.04 L756 403.36 L1074 386 L1392 375.4599999999999 L1710 370.5" fill="none" stroke="#10685e" stroke-width="7" stroke-linejoin="round"/><circle cx="120" cy="514.96" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="120" y="486.96000000000004" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">49.2</text>
+<text x="120" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">0ms</text><circle cx="438" cy="443.04" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="438" y="415.04" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">60.8</text>
+<text x="438" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">50ms</text><circle cx="756" cy="403.36" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="756" y="375.36" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">67.2</text>
+<text x="756" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">150ms</text><circle cx="1074" cy="386" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="1074" y="358" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">70</text>
+<text x="1074" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">300ms</text><circle cx="1392" cy="375.4599999999999" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="1392" y="347.4599999999999" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">71.7</text>
+<text x="1392" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">600ms</text><circle cx="1710" cy="370.5" r="11" fill="#fff" stroke="#10685e" stroke-width="5"/>
+<text x="1710" y="342.5" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">72.5</text>
+<text x="1710" y="864" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">1200ms</text><text x="1710" y="313.98" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#2d6f63">77.1</text><rect x="120" y="944" width="26" height="26" rx="6" fill="#10685e"/>
+<text x="158" y="965" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">最弱一对</text>
+<line x1="350" y1="957" x2="410" y2="957" stroke="#7fb3a6" stroke-width="5" stroke-dasharray="12 10"/>
+<text x="422" y="965" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">平均分（虚线，仅标末点）</text>
+<text x="1730" y="965" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">合成数据，不代表真实满意度</text>
+</svg>

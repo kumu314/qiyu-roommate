@@ -1,0 +1,91 @@
+{
+  "meta": {
+    "seeds": 20,
+    "people": 288,
+    "rooms": 48,
+    "cap": 6,
+    "aRatio": 0.3,
+    "beds": 288,
+    "data": "合成数据 · 不代表真实满意度",
+    "at": "2026-12-13"
+  },
+  "strategies": [
+    {
+      "key": "random",
+      "name": "随机塞床（下界）",
+      "mean": 47.5,
+      "weakest": 35.8,
+      "worst": 16,
+      "yellow": 28,
+      "pending": 0
+    },
+    {
+      "key": "v1",
+      "name": "现状：4 维评分 + 两两平均",
+      "mean": 58.6,
+      "weakest": 49.6,
+      "worst": 16,
+      "yellow": 7.5,
+      "pending": 0
+    },
+    {
+      "key": "v2avg",
+      "name": "5 维评分 + 两两平均",
+      "mean": 58.3,
+      "weakest": 49.2,
+      "worst": 16,
+      "yellow": 7.8,
+      "pending": 0
+    },
+    {
+      "key": "v2edge",
+      "name": "5 维评分 + 边际增益排序",
+      "mean": 58.4,
+      "weakest": 49.5,
+      "worst": 16,
+      "yellow": 5.9,
+      "pending": 0
+    },
+    {
+      "key": "v2weak-polish",
+      "name": "5 维 + 最弱一环 + 局部搜索 300ms",
+      "mean": 75.2,
+      "weakest": 70.1,
+      "worst": 20,
+      "yellow": 2.2,
+      "pending": 0
+    }
+  ],
+  "budget": [
+    {
+      "ms": 0,
+      "weakest": 49.2,
+      "mean": 58.3
+    },
+    {
+      "ms": 50,
+      "weakest": 60.8,
+      "mean": 67.8
+    },
+    {
+      "ms": 150,
+      "weakest": 67.2,
+      "mean": 72.8
+    },
+    {
+      "ms": 300,
+      "weakest": 70,
+      "mean": 75.1
+    },
+    {
+      "ms": 600,
+      "weakest": 71.7,
+      "mean": 76.5
+    },
+    {
+      "ms": 1200,
+      "weakest": 72.5,
+      "mean": 77.1
+    }
+  ]
+}
