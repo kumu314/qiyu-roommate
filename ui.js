@@ -62,10 +62,12 @@ function needOnboarding(){
  const p=loadProfile()
  return !(p&&p.done===true&&p.nickname)
 }
-/* 展示层覆盖：昵称来自本人建档，id/角色/房间仍用服务端身份，私密字段绝不进入 my()。 */
+/* 展示层覆盖：昵称来自本人建档，id/角色/房间仍用服务端身份，私密字段绝不进入 my()。
+   档案只覆盖建档时绑定的那个身份；演示切到其他角色时显示对方自己的名字。 */
 const my=()=>{
  const base=s.me,p=loadProfile()
- return p&&p.done&&p.nickname?{...base,name:p.nickname}:base
+ const own=p&&p.done&&p.nickname&&(p.actor||'lin')===base.id
+ return own?{...base,name:p.nickname}:base
 }
 const by=id=>s.rooms.find(x=>x.id===id)
 /* 多校配置兜底：服务端尚未返回新字段时用样例，接口到位后自动切换 */
@@ -280,20 +282,75 @@ function showPets(){
 }
 
 
+/* ---------- 小栖的执行步骤 ----------
+   只展示服务端已返回的 audit / preview / trace，以及每间房自带的 why。
+   前端不重算房源、不展示他人未公开的习惯，也不编造模型思考过程。 */
+const ruleLine='先满足硬性条件，再按作息、卫生、学习地点、社交算契合度，兴趣加分、介意项扣分，同楼优先并兼顾余床利用。'
+const roomNos=(list,limit=3)=>list.slice(0,limit).map(r=>r.no).join('、')+(list.length>limit?' 等 '+list.length+' 间':'')
+const stepList=items=>'<ol class="steps">'+items.map(([t,b,extra])=>'<li><b>'+t+'</b><p>'+b+'</p>'+(extra?'<small>'+extra+'</small>':'')+'</li>').join('')+'</ol>'
+function stepsHead(tag){return '<div class="stepsHead">'+ic('spark',16)+'<strong>小栖的执行步骤</strong><span class="stepsTag">'+tag+'</span></div>'}
+/* 截止前：满房与强禁区逐条来自服务端 why，计数与 audit 交叉核对后如实标注 */
+function stepsBefore(p){
+ const a=s.audit
+ const mine=s.rooms.filter(r=>r.building===p.building&&r.id!==p.room)
+ const full=mine.filter(r=>r.why==='床位已满'),blocked=mine.filter(r=>r.why==='强禁区冲突'),ok=mine.filter(r=>!r.why)
+ const live=ok.filter(r=>r.used>0)
+ const same=a.total===mine.length&&a.full===full.length&&a.blocked===blocked.length&&a.eligible===ok.length
+ const items=[
+  ['01 · 圈定范围','本校同组、'+buildingShort(p.building)+'，共 '+mine.length+' 间可查（不含你现在的房间）。',''],
+  ['02 · 满房排除',full.length?'已满 '+full.length+' 间，余床为 0，不再进入候选。':'没有满房，全部继续检查。',full.length?'−'+full.length+' → 剩 '+(mine.length-full.length)+' 间':''],
+  ['03 · 强禁区排除',blocked.length?'有 '+blocked.length+' 间至少一方触碰强禁区，无论余床多少都排除。':'没有触发强禁区冲突的寝室。',blocked.length?roomNos(blocked)+' · 只报房号，不展示对方未公开的习惯':''],
+  ['04 · 剩余候选',ok.length+' 间进入排序，其中 '+live.length+' 间已有在住成员。','空寝室没有室友可参考，只用于补位'],
+  ['05 · 排序依据',ruleLine,'当前推荐：'+(s.quality.map(id=>by(id)?.no).filter(Boolean).join(' / ')||'暂无合适寝室')]
+ ]
+ return '<div class="steps">'+stepsHead('规则计算 · 非模型思考')+stepList(items)+
+  '<p class="stepsCheck '+(same?'ok':'bad')+'">'+(same?'✓ 核对一致：':'≠ 计数不一致，请刷新：')+a.full+' 满房 + '+a.blocked+' 强禁区 + '+a.eligible+' 可选 = '+a.total+' 间</p></div>'
+}
+/* 截止后：只用 trace（当时的可选数与首选）与本人房间得分，不复用已归零的 audit */
+function stepsAfter(p){
+ const t=s.trace,r=by(p.room),items=[]
+ if(!p.room)return '<div class="steps">'+stepsHead('规则计算 · 非模型思考')+stepList([
+  ['01 · 截止时状态','截止时没有满足硬性条件的床位，已转入待协调。',''],
+  ['02 · 规则边界','系统不会为了让人入住而绕过满房或强禁区，需要老师人工协调。','']
+ ])+'</div>'
+ if(p.mode==='A')items.push(['01 · 截止时状态','你在截止前自选了 '+r.no+' 室，系统只填补余位，不改你的床位。',''])
+ else{
+  items.push(['01 · 截止时状态','你在截止前选择系统托管，截止后按规则补位。',''])
+  if(t)items.push(['02 · 当时可选','轮到处理你时，本楼有 '+t.count+' 间满足硬性条件（未满房、无强禁区冲突）。',t.first?'规则排首位：'+(by(t.first)?.no||'—')+' 室':''])
+  items.push(['03 · 落位结果',t&&t.first&&t.first!==r.id?'首位不是 '+r.no+' 室：为减少落单或让出被占床位，系统调整了托管选择，最终 '+r.no+' 室。':'最终分配 '+r.no+' 室'+(r.result?.score!=null?'，与在住成员的契合度 '+r.result.score+' 分':'')+'。',''])
+ }
+ if(p.mode==='A')items.push(['02 · 结果说明','自选房间不等于自选室友，截止后空床由系统补齐。',r.result?.score!=null?'与现有室友的契合度 '+r.result.score+' 分':''])
+ return '<div class="steps">'+stepsHead('规则计算 · 非模型思考')+stepList(items)+'</div>'
+}
+/* 偏好预演：直接读服务端 preview，展示改一项之后候选的增减与进出房号 */
+function previewBlock(){
+ const a=s.audit
+ if(!s.preview.length||!a.total)return ''
+ const rows=s.preview.map(t=>{
+  const delta=t.total-a.eligible
+  const list=t.ids.map(id=>by(id)).filter(Boolean)
+  const tail=list.length?(t.hard?'失去 ':'新增 ')+roomNos(list)+(t.ids.length>list.length?'':'') :'候选不变'
+  return '<div class="pvRow"><span class="pvH">'+e(t.h)+'</span><span class="pvDir">改设为'+(t.hard?'强禁区':'介意项')+'</span><b class="'+(delta<0?'down':delta>0?'up':'')+'">'+a.eligible+' → '+t.total+'</b><small>'+tail+'</small></div>'
+ }).join('')
+ return '<div class="reason pv"><strong>如果我改了主意呢？</strong><p>每次只试改一项，你的原偏好和当前床位都保留。数字是改完之后还能选的房间数。</p>'+rows+
+  '<small>常见演示：把「夜间语音」从介意项改设为强禁区，301 会从候选里消失。</small></div>'
+}
 function advisor(){
  const a=s.audit,p=my()
  if(s.closed){
    const r=p.room?by(p.room):null
    return modal('小栖 · 分配回顾',`<div class="robot">${bot(p.pet)}<div><strong>${r?'你住进了 '+r.no+' 室':'暂时没有合适床位'}</strong><p>${r?(p.mode==='B'?'系统在可选房间中计算了生活习惯的契合度。':'你选择的床位已锁定，系统只填补余位。'):'请联系学校协调，系统不会绕过强禁区。'}</p></div></div>
-   <h3>本轮分配</h3><p>已锁定 ${s.total-s.remaining-s.assignedB} 个自选床位，系统补位 ${s.assignedB} 人，待协调 ${s.remaining} 人。</p>${r?result(r):''}`)
+   <h3>本轮分配</h3><p>已锁定 ${s.total-s.remaining-s.assignedB} 个自选床位，系统补位 ${s.assignedB} 人，待协调 ${s.remaining} 人。</p>${r?result(r):''}
+   ${stepsAfter(p)}`)
  }
  const options=s.quality.map(id=>by(id))
- modal('小栖 · 选房建议',`<div class="robot">${bot(p.pet)}<div><strong>我查了同楼的 ${a.total} 间候选寝室</strong><p>已满 ${a.full} 间，强禁区排除 ${a.blocked} 间，还可选择 ${a.eligible} 间。以下仅展示已有成员的推荐房间。</p></div></div>
+ modal('小栖 · 选房建议',`<div class="robot">${bot(p.pet)}<div><strong>我查了同楼的 ${a.total} 间候选寝室</strong><p>已满 ${a.full} 间，强禁区排除 ${a.blocked} 间，还可选择 ${a.eligible} 间。以下只推荐已有成员的房间。</p></div></div>
  <h3>你的匹配条件</h3>${tags([p.sleep+' 入睡',p.clean+'打扫',p.social,...p.likes])}
  <p class="quiet">强禁区 · ${p.avoid.join('、')||'无'}<br>介意项 · ${p.mind.join('、')||'无'}</p>
- ${s.preview.length?'<div class="reason"><strong>如果我改了主意呢？</strong>'+s.preview.map(t=>'<p>'+e(t.h)+'改为'+(t.hard?'强禁区':'介意项')+'，可选 '+a.eligible+' → '+t.total+' 间。'+(t.ids.length?(t.hard?'排除 ':'新增 ')+t.ids.slice(0,3).map(id=>by(id).no).join('、')+(t.ids.length>3?' 等':''):'')+'</p>').join('')+'<small>每次只试改一项，保留原偏好和床位。</small></div>':''}
+ ${stepsBefore(p)}
+ ${previewBlock()}
  ${options.map((r,i)=>btn('jump','<b>0'+(i+1)+'</b><strong>'+r.no+' 室</strong><span>余 '+(r.cap-r.used)+' 床</span>'+ic('right',16),'recommend',r.id)).join('')||'<p>暂无有室友的候选寝室，可查看空房或等待调剂。</p>'}
- <p class="quiet">先排除人数已满或任一方有强禁区冲突的寝室，再按作息、卫生、学习、社交和兴趣排序，兼顾余床利用。推荐不占床，查看寝室详情仍需授权。</p>
+ <p class="quiet">以上步骤均由代码执行，推荐不占床；查看寝室详情仍需在寝成员授权。</p>
  ${btn('profile','调整我的偏好','primary wide')}`)
 }
 document.addEventListener('change',ev=>{
@@ -357,17 +414,22 @@ function result(r){
  ${o.scores.length?'<details><summary>查看评分依据</summary>'+o.scores.map((v,i)=>'<div class="row spread"><span>'+['作息','卫生','学习','社交','兴趣','介意项'][i]+'</span><b>'+v+'</b></div>').join('')+'<small>寝室两两评分取平均，四舍五入。分数只作规则参考。</small></details>':''}
  ${s.closed&&r.self&&s.ai&&!exp&&o.scores.length?btn('explain',ic('spark')+'生成 AI 理由','soft wide'):''}</div>`
 }
+function whyText(r){
+ if(r.why==='床位已满')return '这间已经住满（'+r.cap+' / '+r.cap+' 床），在「小栖的执行步骤」里记为满房排除。'
+ if(r.why==='强禁区冲突')return '这间与你或对方存在强禁区冲突，已排除。只说明冲突，不显示对方未公开的习惯。'
+ return r.why+'，暂时不能选择这间。'
+}
 function detail(r){
  const p=my(),full=r.used===r.cap,others=b!==p.building
  const canChat=!s.closed&&!r.self&&!others&&!full&&r.used>0
  return `${back()}${heading(r.no+' 寝室','<span class="label">'+r.used+' / '+r.cap+' 床</span>')}
  <p class="sub">${buildingShort(r.building)} · ${r.floor} 层 · ${r.cap} 人间</p>
  ${roomDiagram(r)}
- ${r.self&&s.closed&&s.trace?'<div class="reason"><strong>分配记录</strong><p>轮到你时有 '+s.trace.count+' 间满足硬性条件。'+(s.trace.first===r.id?'结合习惯得分和床位利用，排在首位的是 '+r.no+' 室。':'为减少落单或解决冲突，系统调整了托管床位。')+(r.building!==p.building?' 本轮已开启跨楼调剂。':'')+'</p></div>':''}
+ ${r.self&&s.closed?stepsAfter(p):''}
  ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+'</div>':''}
  ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
  ${canChat?'<div class="actions">'+btn('talk',ic('chat',17)+'去聊聊','soft',r.id)+(r.visible?'':btn('access','申请查看','soft',r.id))+'</div>':''}
- ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+r.why+'，可尝试其他房间。</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
+ ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+whyText(r)+'</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
  ${r.self&&s.closed?btn('helper',ic('spark')+'找搭子或申请换寝','soft wide'):''}
  ${r.self&&!s.closed&&!full?btn('tab','去广场邀请同学','textBtn wide','board'):''}`
 }
@@ -381,8 +443,13 @@ function messages(){
  const c=s.chats.find(t=>t.id===chat)
  if(!c)return heading('协商消息')+'<p class="quiet">每位申请人拥有独立的寝室群聊。</p>'+(s.chats.length?s.chats.slice().reverse().map(t=>btn('openChat',face(t.person)+'<div><strong>'+by(t.room).no+' · '+e(t.person.name)+(t.move?'的换寝意向':'的申请')+'</strong><p>'+e(t.messages.at(-1)?.body)+'</p></div>'+ic('right',15),'thread',t.id)).join(''):empty('还没有消息。进入有空床的寝室，和大家打个招呼。')+btn('tab','前往选房大厅','soft wide','lobby'))
  const p=my(),own=c.applicant===p.id,grant=c.grants.includes(p.id),r=by(c.room),readonly=(s.closed&&!c.move)||c.joined
+ const granted=c.members.filter(m=>c.grants.includes(m.id)).length
+ const grantLine=own?(granted?'已获得 '+granted+' / '+c.members.length+' 位成员授权':'0 / '+c.members.length+' 位成员授权，暂时看不到寝室习惯'):(grant?'你已授权 '+e(c.person.name)+' 查看本寝室':'你还没有授权')
+ const shareNote=own?'另一位申请人有独立的会话，你看不到他的消息。':'每位申请人各有独立会话与授权，彼此看不到对方的协商。'
  return `${back('threads')}${heading(r.no+' · '+e(c.person.name)+(c.move?'的换寝意向':'的申请'))}
- <p class="quiet">本次协商可见 · ${[c.person,...c.members].map(q=>e(q.name)).join('、')}</p>
+ <div class="grantBox"><div class="row spread"><strong>本次协商 · 独立通道</strong><span class="label">${c.members.length+1} 人可见</span></div>
+ <p>申请人 ${e(c.person.name)} · 在寝 ${c.members.map(q=>e(q.name)).join('、')}。${shareNote}</p>
+ <p class="grantState ${granted||grant?'on':''}">${ic('lock',13)} 寝室习惯查看：${grantLine}</p></div>
  ${c.move?moveActions(c,own,r):''}
  ${!own&&c.person.tags.length?tags(c.person.tags):''}
  ${!readonly&&!p.visible?'<details><summary>指定好友查看我的标签</summary><p class="quiet">仅共享习惯和兴趣，不影响房间授权与选房。</p>'+(own?c.members:[c.person]).map(q=>btn('share',e(q.name)+' · '+(p.shared.includes(q.id)?'收回分享':'允许查看'),'textBtn wide',q.id)).join('')+'</details>':''}
@@ -466,7 +533,7 @@ async function submitOnboarding(form){
  const nickname=(d.nickname||'').trim()
  if(!nickname){toast('请填写公开昵称，不能用实名代替');return}
  const sid=obPick||schoolId()
- const arch={nickname,realName:(d.realName||'').trim(),college:(d.college||'').trim(),studentNo:(d.studentNo||'').trim(),done:true,at:Date.now()}
+ const arch={nickname,realName:(d.realName||'').trim(),college:(d.college||'').trim(),studentNo:(d.studentNo||'').trim(),actor:s.me.id,done:true,at:Date.now()}
  saveProfile(arch,sid)
  const prefs={intro:d.intro||'',visible:!!d.visible}
  for(const k of Object.keys(s.fields))prefs[k]=d['ob_'+k]||s.fields[k][0]
@@ -497,7 +564,7 @@ async function submitOnboarding(form){
 let obPick=''
 function profile(){
  const p=my()
- modal('我的生活偏好',`<div class="row">${face(p)}<b>${e(p.name)} · ${p.building===7?'七':'八'}号公寓</b>${btn('pet','装扮小栖','textBtn')}</div>
+ modal('我的生活偏好',`<div class="row">${face(p)}<b>${e(p.name)} · ${buildingShort(p.building)}</b>${btn('pet','装扮小栖','textBtn')}</div>
  <form id="profileEdit"><fieldset ${s.closed?'disabled':''}>
  <h3>广场自我介绍</h3><input name="intro" maxlength="72" value="${e(p.intro)}">
  ${box('visible',p.visible,'对同组公开习惯和兴趣。取消后可在协商中指定好友查看')}

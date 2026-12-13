@@ -195,3 +195,35 @@ body.night .studyItem.here strong,body.night .hereTag{color:#a5e6d0}
 body.night .hereTag{background:#1d5143}
 @media(max-width:800px){.studyBlock{padding:11px 10px}.studyHead{flex-wrap:wrap}.studyHead .label{margin-left:0}}
 
+
+/* 小栖执行步骤：服务端 audit / preview / trace 的原样摊开，只读、不做二次计算 */
+.steps{margin:14px 0;padding:14px 15px 12px;border:1px solid #d9e8e3;border-radius:15px;background:#fbfdfc}
+.stepsHead{display:flex;align-items:center;gap:7px;color:#176457}
+.stepsHead strong{font-size:14px}
+.stepsTag{margin-left:auto;font-size:11px;font-weight:650;color:#5b7a76;background:#eef4f2;padding:3px 8px;border-radius:12px;white-space:nowrap}
+.steps ol{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:11px}
+.steps li{position:relative;padding-left:15px;border-left:2px solid #e2ede9}
+.steps li:last-child{border-left-color:transparent}
+.steps li::before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:#a5cec2;box-shadow:0 0 0 3px #fbfdfc}
+.steps b{display:block;font-size:12px;letter-spacing:.03em;color:#2b6f66}
+.steps p{margin:3px 0 0;font-size:13.5px;line-height:1.65;color:#3f5b5e}
+.steps small{display:block;margin-top:3px;font-size:11.5px;line-height:1.6;color:#6c8487}
+.stepsCheck{margin:11px 0 0;padding-top:9px;border-top:1px solid #eaf2f0;font-size:11.5px;line-height:1.6}
+.stepsCheck.ok{color:#1a7365}
+.stepsCheck.bad{color:#9a5a13}
+.pv p{margin:6px 0 4px}
+.pvRow{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;padding:8px 0;border-top:1px solid #e2edef;align-items:baseline}
+.pvRow:first-of-type{border-top:0}
+.pvH{font-size:13px;font-weight:650;color:#255d63}
+.pvDir{font-size:12px;color:#5d777b}
+.pvRow b{font-size:13px;color:#255d63;font-variant-numeric:tabular-nums}
+.pvRow b.down{color:#a8541c}
+.pvRow b.up{color:#14786a}
+.pvRow small{grid-column:1/-1;font-size:11.5px;line-height:1.6;color:#6c8487}
+.grantBox{margin:12px 0 14px;padding:12px 14px;border:1px solid #dbeae4;border-radius:13px;background:#f2f8f6}
+.grantBox strong{font-size:13px;color:#1c6b5f}
+.grantBox p{margin:6px 0 0;font-size:12.5px;line-height:1.65;color:#516d70}
+.grantBox .label{background:#dcefe8;color:#116b5f}
+.grantState{display:flex;align-items:center;gap:5px;font-weight:600}
+.grantState.on{color:#10685e}
+@media(max-width:800px){.steps{padding:12px 12px 10px}.steps p{font-size:13px}.stepsTag{margin-left:0}}
