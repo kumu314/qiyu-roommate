@@ -3,7 +3,7 @@ import {schools,createSchool,register,checkBio,baseView,checkInput,overview,rost
 import {plan,validate,summary,roomPeople} from './engine.mjs'
 
 const adminOps=['adminRoster','settings','capacity','finish','newsPublish']
-const studentOps=new Set(['explain','save','unshare','share','pet','list','mode','join','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
+const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
 const deny=()=>checkInput(false,'当前身份无此权限',403)
 const equal=(a,b)=>{
  const left=Buffer.from(String(a??'')),right=Buffer.from(b)
@@ -19,7 +19,7 @@ export function localOptions(argv=process.argv){
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
  return {codes}
 }
-export function schoolAPI({codes=newCodes(),profile,apply,view,explain,request}){
+export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,request}){
  const campuses=new Map(schools.map(c=>[c.schoolId,createSchool(c)]))
  const sessions=new Map(),running=new Set()
  function rotate(session,old){
@@ -83,6 +83,14 @@ export function schoolAPI({codes=newCodes(),profile,apply,view,explain,request})
     running.add(who)
     try{
      const result=await explain(summary(roomPeople(state,state.rooms[p.room])).facts,request)
+     checkInput(sessions.get(token)===session&&c.version===d.v&&session.schoolId===id,'本轮已变更',409)
+     return result
+    }finally{running.delete(who)}
+   }else if(a==='agent'){
+    checkInput(!running.has(who),'正在生成')
+    running.add(who)
+    try{
+     const result=await runAgent(d,request)
      checkInput(sessions.get(token)===session&&c.version===d.v&&session.schoolId===id,'本轮已变更',409)
      return result
     }finally{running.delete(who)}

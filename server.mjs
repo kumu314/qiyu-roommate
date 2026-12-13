@@ -182,21 +182,55 @@ export function view(s,p,version,ai=false,demo=true,threadId){
     pools,total:stats.length,remaining:stats.filter(q=>!q.room).length,
     assignedB:stats.filter(q=>q.room&&q.mode==='B').length}
 }
-export async function explain(facts,request=fetch){
- const fallback={source:'规则说明',body:facts.join('。')+'。'}
- if(!process.env.DEEPSEEK_API_KEY||!facts.length||facts.some(x=>x.includes('未公开偏好')||x.includes('暂时没有其他室友')))return fallback
+/* 统一的智能体底层调用：密钥只在服务端读取，永不进前端/日志/源码。
+   返回 {source,body,ok}；无 key / 失败 / 超时都会安全降级，不抛异常。 */
+export async function agentCall(messages,request=fetch,limit=600){
+ const fallback={source:'规则说明',body:'',ok:false}
+ if(!process.env.DEEPSEEK_API_KEY||!Array.isArray(messages)||!messages.length)return fallback
  try{
   const res=await request('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
-   signal:AbortSignal.timeout(9500),body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-v4-flash',messages:[
-    {role:'system',content:'你是新生寝室助手。只按提供的事实写两句简短温暖的中文匹配说明。不要添加人名、编号、兴趣、数值、隐私或虚构事实。只返回正文，不要 Markdown。'},
-    {role:'user',content:JSON.stringify(facts)}],stream:false,thinking:{type:'disabled'},max_tokens:320,temperature:0.2})})
+   signal:AbortSignal.timeout(9500),body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-v4-flash',messages,
+    stream:false,thinking:{type:'disabled'},max_tokens:320,temperature:0.2})})
   const body=(await res.json()).choices?.[0]?.message?.content?.trim()
-  if(res.ok&&body&&body.length<=180&&!/[<>]|https?:|\d{3}/.test(body))return {source:'DeepSeek · AI 说明',body}
+  if(res.ok&&body&&body.length<=limit&&!/[<>]|https?:|\d{3}/.test(body))return {source:'DeepSeek',body,ok:true}
  }catch{}
  return {...fallback,source:'规则说明 · 模型暂不可用'}
 }
+export async function explain(facts,request=fetch){
+ const fallback={source:'规则说明',body:facts.join('。')+'。'}
+ if(!process.env.DEEPSEEK_API_KEY||!facts.length||facts.some(x=>x.includes('未公开偏好')||x.includes('暂时没有其他室友')))return fallback
+ const r=await agentCall([
+  {role:'system',content:'你是新生寝室助手。只按提供的事实写两句简短温暖的中文匹配说明。不要添加人名、编号、兴趣、数值、隐私或虚构事实。只返回正文，不要 Markdown。'},
+  {role:'user',content:JSON.stringify(facts)}],request,180)
+ if(r.ok)return {source:'DeepSeek · AI 说明',body:r.body}
+ return {...fallback,source:'规则说明 · 模型暂不可用'}
+}
+/* 智能体场景：调用方只能选场景名，system 提示词固定在服务端，防止提示词注入。 */
+export const AGENT_SCENES={
+ general:'你是栖遇新生社区的智能助手，用简短温暖的中文回答学生问题，不编造事实。',
+ room:'你是新生寝室分配助手，只依据公开的作息、卫生、学习与兴趣偏好给出建议，不提任何人的隐私或未公开信息。',
+ social:'你是校园社交助手，帮助学生破冰与找到同好，语言轻松友善，不泄露私聊内容。'
+}
+export const agentSystem=scene=>AGENT_SCENES[scene]||AGENT_SCENES.general
+/* 通用智能体接口：system 由服务端白名单给定（防注入），user 为调用方文本。
+   供项目内其它智能体复用；输出经与 explain 相同的安全过滤。 */
+export async function agentReply(system,user,request=fetch){
+ const text=typeof user==='string'?user.trim().slice(0,2000):''
+ const fallback={source:'规则说明',body:'暂时无法回答，请稍后再试。'}
+ if(!text)return {...fallback,body:'请先输入内容。'}
+ const r=await agentCall([{role:'system',content:String(system||AGENT_SCENES.general).slice(0,1500)},{role:'user',content:text}],request,600)
+ return r.ok?{source:'DeepSeek · 智能体',body:r.body}:{...fallback,source:r.source==='规则说明'?'规则说明':r.source}
+}
+/* action 层统一入口：调用方只能传 {scene,user}，这里校验并解析 system，防提示词注入。
+   demo 与 schoolAPI 两种模式共用，保证行为一致。 */
+export async function runAgent(d,request=fetch){
+ assert(d.scene===undefined||Object.hasOwn(AGENT_SCENES,d.scene),'未知智能体场景')
+ const text=typeof d.user==='string'?d.user.trim():''
+ assert(text&&text.length<=2000,'请输入内容（不超过 2000 字）')
+ return agentReply(agentSystem(d.scene),text,request)
+}
 export function app(options={}){
- const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain})
+ const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent})
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
@@ -243,6 +277,12 @@ export function app(options={}){
         assert(version===before&&sessions.get(token)===p.id,'本轮已变更')
         return send(200,result)
       }finally{inflight.delete(token)}
+    }else if(a==='agent'){
+      assert(d.actor===p.id,'身份已改变，请刷新')
+      assert(!inflight.has(token),'正在生成')
+      inflight.add(token)
+      try{return send(200,await runAgent(d))}
+      finally{inflight.delete(token)}
     }else if(a==='sync'&&d.v===version&&d.actor===p.id)return send(200,{same:true})
     else if(!['start','sync'].includes(a)){
       assert(d.actor===p.id,'身份已改变，请刷新')
