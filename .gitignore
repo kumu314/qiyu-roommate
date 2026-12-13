@@ -16,3 +16,6 @@ node_modules/
 Thumbs.db
 *.pem
 *.pfx
+
+# 本机启动口令（自动生成，勿提交）
+.admin-codes.txt

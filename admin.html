@@ -23,7 +23,7 @@
   <section id="login-view" class="login-card" aria-labelledby="login-title">
     <div class="eyebrow">ADMIN CONSOLE</div>
     <h1 id="login-title">管理员登录</h1>
-    <p class="muted">请选择学校并输入本次启动时生成的临时管理口令。</p>
+    <p class="muted">请选择学校并输入管理员口令。</p>
     <form id="login-form" class="form-stack">
       <label>
         <span>学校</span>
@@ -31,12 +31,12 @@
       </label>
       <label>
         <span>管理口令</span>
-        <input id="code-input" name="code" type="password" autocomplete="off" required placeholder="输入启动窗口显示的口令">
+        <input id="code-input" name="code" type="password" autocomplete="off" required placeholder="管理员口令">
       </label>
       <p id="login-error" class="form-error" role="alert" hidden></p>
       <button class="primary-button" type="submit">进入管理后台</button>
     </form>
-    <p class="footnote">口令仅在本机启动时有效，重启后会更新。</p>
+    <p class="footnote">演示环境口令固定，重启后不变；本机管理端，请勿外传。</p>
   </section>
 
   <section id="dashboard-view" hidden>

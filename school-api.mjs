@@ -1,4 +1,5 @@
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto'
+import {writeFileSync} from 'node:fs'
 import {schools,createSchool,register,checkBio,baseView,checkInput,overview,roster,publish,setCapacity} from './schools.mjs'
 import {plan,validate,summary,roomPeople} from './engine.mjs'
 
@@ -9,14 +10,20 @@ const equal=(a,b)=>{
  const left=Buffer.from(String(a??'')),right=Buffer.from(b)
  return left.length===right.length&&timingSafeEqual(left,right)
 }
+export const FIXED_ADMIN_CODE='123456'
 export function newCodes(){
- return Object.fromEntries(schools.map(c=>[c.schoolId,randomBytes(6).toString('hex')]))
+ // 演示现场需要反复重启：默认固定口令，便于口头传达与多次登录。
+ // 需要临时随机口令时设 QIYU_RANDOM_ADMIN=1，或用自己的口令设 QIYU_ADMIN_CODE=xxxx。
+ const code=process.env.QIYU_RANDOM_ADMIN==='1'?randomBytes(6).toString('hex'):(process.env.QIYU_ADMIN_CODE||FIXED_ADMIN_CODE)
+ return Object.fromEntries(schools.map(c=>[c.schoolId,code]))
 }
 export function localOptions(argv=process.argv){
  if(argv.includes('--demo')){console.log('独立演示模式 · 仅限虚构身份，未启用校管接口');return {demo:true}}
  const codes=newCodes()
- console.log('管理端路径 /admin · 仅限本机，请勿分享以下本次启动口令')
+ console.log('管理端路径 /admin · 仅限本机；口令固定（演示用），可改 QIYU_ADMIN_CODE')
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
+ // 同屏写一份到工作目录，便于启动窗口被关闭/切走后仍能查；该文件已被 git 忽略。
+ try{writeFileSync(new URL('./.admin-codes.txt',import.meta.url),'# 管理员口令（演示固定值，可用 QIYU_ADMIN_CODE 覆盖）· 请勿提交或分享\n'+schools.map(c=>c.schoolName+'  '+codes[c.schoolId]).join('\n')+'\n')}catch{}
  return {codes}
 }
 export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,matchAnswer,request}){
@@ -46,7 +53,10 @@ export function schoolAPI({codes=newCodes(),profile,apply,view,explain,runAgent,
    checkInput(campuses.has(d.schoolId),'学校不存在')
    if(a==='adminLogin'){
     checkInput(!session.studentIds.size,'请另开管理端会话',403)
-    checkInput(typeof codes[d.schoolId]==='string'&&codes[d.schoolId].length>=8&&equal(d.code,codes[d.schoolId]),'学校或管理员口令不正确',403)
+    // 口令是十六进制随机串：容忍复制粘贴带出的空白与大小写，只对内容做恒定时间比较。
+    const typed=String(d.code??'').replace(/\s+/g,'').toLowerCase()
+    const expect=String(codes[d.schoolId]??'').toLowerCase()
+    checkInput(expect.length>=6&&typed.length>=6&&equal(typed,expect),'管理员口令不正确',403)
    }
    session.threadId=undefined;session.schoolId=d.schoolId;session.admin=a==='adminLogin'
    token=rotate(session,token)
