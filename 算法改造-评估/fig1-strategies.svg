@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1160" viewBox="0 0 1800 1160">
+<rect width="1800" height="1160" fill="#ffffff"/>
+<text x="120" y="72" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="42" font-weight="700" fill="#193a3d">五种分配策略：平均分与最弱一对</text>
+<text x="120" y="118" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#5d7a7d">同一批合成场景 · 288 人 / 48 间 6 人间 / 20 个随机种子 / A 类自选占 30%</text>
+<text x="120" y="154" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#5d7a7d">0–100 分制，柱高为绝对分；不换算成相对提升，纵轴从 0 起</text><line x1="120" y1="830" x2="1730" y2="830" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="838" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">0</text><line x1="120" y1="702" x2="1730" y2="702" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="710" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">20</text><line x1="120" y1="574" x2="1730" y2="574" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="582" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">40</text><line x1="120" y1="446" x2="1730" y2="446" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="454" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">60</text><line x1="120" y1="318" x2="1730" y2="318" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="326" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">80</text><line x1="120" y1="190" x2="1730" y2="190" stroke="#e2ecea" stroke-width="1"/>
+<text x="104" y="198" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="22" fill="#5d7a7d">100</text><line x1="120" y1="830" x2="1730" y2="830" stroke="#b9cecb" stroke-width="2"/><rect x="173" y="526" width="96" height="304" rx="8" fill="#10685e"/>
+<text x="221" y="512" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">47.5</text>
+<rect x="293" y="600.88" width="96" height="229.12" rx="8" fill="#7fb3a6"/>
+<text x="341" y="586.88" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#2d6f63">35.8</text>
+<text x="281" y="872" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">随机塞床（下界）</text>
+<text x="281" y="908" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">黄灯房 28 / 48</text><rect x="495" y="454.96000000000004" width="96" height="375.03999999999996" rx="8" fill="#10685e"/>
+<text x="543" y="440.96000000000004" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">58.6</text>
+<rect x="615" y="512.56" width="96" height="317.44000000000005" rx="8" fill="#7fb3a6"/>
+<text x="663" y="498.55999999999995" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#2d6f63">49.6</text>
+<text x="603" y="872" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">现状：4 维评分 + 两</text><text x="603" y="904" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">两平均</text>
+<text x="603" y="940" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">黄灯房 7.5 / 48</text><rect x="817" y="456.88" width="96" height="373.12" rx="8" fill="#10685e"/>
+<text x="865" y="442.88" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">58.3</text>
+<rect x="937" y="515.12" width="96" height="314.88" rx="8" fill="#7fb3a6"/>
+<text x="985" y="501.12" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#2d6f63">49.2</text>
+<text x="925" y="872" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">5 维评分 + 两两平均</text>
+<text x="925" y="908" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">黄灯房 7.8 / 48</text><rect x="1139" y="456.24" width="96" height="373.76" rx="8" fill="#10685e"/>
+<text x="1187" y="442.24" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">58.4</text>
+<rect x="1259" y="513.2" width="96" height="316.79999999999995" rx="8" fill="#7fb3a6"/>
+<text x="1307" y="499.20000000000005" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#2d6f63">49.5</text>
+<text x="1247" y="872" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">5 维评分 + 边际增益</text><text x="1247" y="904" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">排序</text>
+<text x="1247" y="940" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">黄灯房 5.9 / 48</text><rect x="1461" y="348.72" width="96" height="481.28" rx="8" fill="#10685e"/>
+<text x="1509" y="334.72" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#10685e">75.2</text>
+<rect x="1581" y="381.36" width="96" height="448.64" rx="8" fill="#7fb3a6"/>
+<text x="1629" y="367.36" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="26" font-weight="700" fill="#2d6f63">70.1</text>
+<text x="1569" y="872" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d">5 维评分 + 局部搜索</text><text x="1569" y="904" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="23" fill="#193a3d"> 300ms</text>
+<text x="1569" y="940" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">黄灯房 2.2 / 48</text><rect x="120" y="1064" width="26" height="26" rx="6" fill="#10685e"/>
+<text x="158" y="1085" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">平均分（房间分均值）</text>
+<rect x="450" y="1064" width="26" height="26" rx="6" fill="#7fb3a6"/>
+<text x="488" y="1085" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="24" fill="#193a3d">最弱一对（每间房最弱那对的平均）</text>
+<text x="1730" y="1085" text-anchor="end" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC',sans-serif" font-size="20" fill="#5d7a7d">合成数据，不代表真实满意度</text>
+</svg>
