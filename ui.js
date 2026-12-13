@@ -469,8 +469,15 @@ function grid(){
  const free=list.reduce((n,r)=>n+r.cap-r.used,0),p=my()
  const path=p.room?'已入住 '+by(p.room).no:s.closed?'待协调':p.mode==='A'?'自主选房':'系统托管'
  let note=b!==p.building?'其他楼栋可以浏览。你的分组在'+buildingShort(p.building)+'。':s.closed?(p.room?'分配已完成，来看看你的室友和匹配理由。':'没有符合硬性条件的床位，已转入待协调。'):p.room?'截止前可改选或转为托管，空位由系统补齐。':p.mode==='B'?'已加入托管池，截止后查看结果。你也可以在截止前自己选房。':'选个有空床的房间和室友聊聊，也可以交给我来匹配。'
+ const modeBar=(b===p.building&&!s.closed&&!p.room)
+  ?`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#e8f5f1,#f4fbf8);border:1px solid #cfe8e1">
+     <div style="flex:1;min-width:0"><div style="font-size:11.5px;letter-spacing:.5px;color:#5c7a76">选房方式 · ${p.mode==='B'?'系统托管':'自主选房'}</div><div style="font-size:13px;color:#36535b;margin-top:2px">${p.mode==='B'?'截止后按你的偏好自动分配床位与室友':'自己挑房间，或交给系统帮你分配'}</div></div>
+     ${btn('mode',p.mode==='B'?'改为自主选房':ic('spark',15)+'交给系统托管分配','primary',p.mode==='B'?'A':'B','style="white-space:nowrap"')}
+    </div>`
+  :''
  return `<div class="floorHead">${heading(f+' 层房间', '<span class="label">'+path+'</span>')}
  <div class="sub">共 ${list.length} 间 <span>·</span> ${free} 个空床位</div></div>
+ ${modeBar}
  <div class="roomGrid">${list.map(r=>{
    const left=r.cap-r.used
    return btn('room',`<div class="row spread"><strong>${r.no}</strong><span>${r.self?'我的':!left?'已满':'余 '+left+' 床'}</span></div>
@@ -481,7 +488,7 @@ function grid(){
  ${studyBlock(b,f)}
  <div class="panelFoot">
  <div class="robot">${btn('pet',bot(p.pet),'pet','','aria-label="装扮小栖"')}<div><div class="row spread"><strong>小栖</strong>${btn('advisor',(s.closed?'分配回顾':'选房建议')+ic('right',13),'tiny')}</div><p>${note}</p></div></div>
- ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('advisor','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统匹配'),'primary wide',p.mode==='B'?'A':'B')}
+ ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('advisor','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统托管分配'),'primary wide',p.mode==='B'?'A':'B')}
  ${btn('profile',ic('edit',16)+'编辑我的偏好','textBtn wide')}</div>`
 }
 function result(r){
@@ -607,7 +614,7 @@ function onboarding(){
     <label class="ob-field ob-field-row"><span>学号 <input name="studentNo" required maxlength="24" placeholder="演示用虚拟学号"></span><small>请使用虚构信息</small></label>
    </section>
    <section class="ob-sec"><h2>${ic('spark',17)} 4 · 生活偏好 <span class="pvTag soft">用于匹配 · 公开与否由上一步决定</span></h2>
-    ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick('ob_'+k,s.fields[k],p[k])).join('')}
+    ${['sleep','clean','study','social'].map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick('ob_'+k,s.fields[k],p[k])).join('')}
     <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('ob_air',AIR_VALUES,p.air||AIR_DEFAULT)}
     <h3>兴趣爱好</h3>${pick('ob_likes',s.interests,p.likes,true)}
    </section>
