@@ -53,6 +53,13 @@ function leave(s,p){
 function canChat(s,p,c){
  return c.applicant===p.id||c.members.includes(p.id)&&p.room===c.room
 }
+// 截止结算：plan 分配 → A 类（自选/预置）锁定床位 → 局部搜索优化。finish 与定时截止共用，避免两处逻辑漂移。
+function settle(s){
+ const out=plan(s)
+ for(const p of Object.values(out.people))if(p.mode==='A'&&!p.locked)p.locked=true
+ polish(out,{budgetMs:300})
+ return out
+}
 function apply(s,p,a,d){
  const r=s.rooms[d.id]
  if(a==='reset')return baseline()
@@ -75,12 +82,7 @@ function apply(s,p,a,d){
     s.config.cross=!!d.cross;s.config.single=!!d.single
     assert([0,1,5,10,30,60].includes(d.minutes))
     s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0;break
-  case 'finish':{
-    const out=plan(s)
-    // 分配后局部搜索：只在硬规则内交换 B 类成员，提升最弱一环；带时间预算保护，A 类锁定床位不动。
-    polish(out,{budgetMs:300})
-    return out
-  }
+  case 'finish':return settle(s)
   case 'save':
     profile(p,d)
     if(p.room)assert(!check(p,s.rooms[p.room],roomPeople(s,s.rooms[p.room]).filter(x=>x!==p)),'与当前寝室有强禁区冲突，请先退房再修改')
@@ -198,7 +200,7 @@ export function app(options={}){
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
-  if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
+  if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=settle(state);version++}
  }
  return createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
