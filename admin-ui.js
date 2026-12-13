@@ -30,7 +30,7 @@ async function api(action, extra = {}, options = {}) {
   if (state.data?.version !== undefined && options.versioned !== false) body.v = state.data.version
   const headers = { 'content-type': 'application/json' }
   if (state.token) headers['x-session'] = state.token
-  const response = await fetch('/api', {
+  const response = await fetch('api', {
     method: 'POST',
     headers,
     body: JSON.stringify(body)

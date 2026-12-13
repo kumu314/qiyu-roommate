@@ -4,7 +4,7 @@ import {schools,createSchool,register,checkBio,baseView,checkInput,overview,rost
 import {plan,validate,summary,roomPeople} from './engine.mjs'
 
 const adminOps=['adminRoster','settings','capacity','finish','startRound','newsPublish']
-const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
+const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','bed','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
 const deny=()=>checkInput(false,'当前身份无此权限',403)
 const equal=(a,b)=>{
  const left=Buffer.from(String(a??'')),right=Buffer.from(b)
@@ -12,15 +12,23 @@ const equal=(a,b)=>{
 }
 export const FIXED_ADMIN_CODE='123456'
 export function newCodes(){
- // 演示现场需要反复重启：默认固定口令，便于口头传达与多次登录。
- // 需要临时随机口令时设 QIYU_RANDOM_ADMIN=1，或用自己的口令设 QIYU_ADMIN_CODE=xxxx。
- const code=process.env.QIYU_RANDOM_ADMIN==='1'?randomBytes(6).toString('hex'):(process.env.QIYU_ADMIN_CODE||FIXED_ADMIN_CODE)
+ // 现场演示默认固定口令，便于口头传达与反复重启；显式配置优先。
+ // 公网模式（BIND/QIYU_PUBLIC）下没配固定口令就随机，避免把演示口令带上公网。
+ const fixed=process.env.QIYU_ADMIN_CODE||process.env.ADMIN_CODE
+ const pub=!!(process.env.QIYU_PUBLIC||(process.env.BIND&&!['127.0.0.1','localhost'].includes(process.env.BIND)))
+ const code=fixed||(pub||process.env.QIYU_RANDOM_ADMIN==='1'?randomBytes(6).toString('hex'):FIXED_ADMIN_CODE)
  return Object.fromEntries(schools.map(c=>[c.schoolId,code]))
 }
 export function localOptions(argv=process.argv){
  if(argv.includes('--demo')){console.log('独立演示模式 · 仅限虚构身份，未启用校管接口');return {demo:true}}
  const codes=newCodes()
- console.log('管理端路径 /admin · 仅限本机；口令固定（演示用），可改 QIYU_ADMIN_CODE')
+ // 公网部署可用 QIYU_ADMIN_CODES 按学校顺序逐校固定（逗号分隔，每项 >= 8 位）。
+ const pub=!!(process.env.QIYU_PUBLIC||(process.env.BIND&&!['127.0.0.1','localhost'].includes(process.env.BIND)))
+ if(pub&&process.env.QIYU_ADMIN_CODES){
+   const arr=process.env.QIYU_ADMIN_CODES.split(',').map(s=>s.trim()).filter(Boolean)
+   schools.forEach((c,i)=>{if(arr[i]&&arr[i].length>=8)codes[c.schoolId]=arr[i]})
+ }
+ console.log('管理端路径 /admin · '+(pub?'公网模式，请妥善保管以下管理口令':'仅限本机，口令固定（演示用），可改 QIYU_ADMIN_CODE'))
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
  // 同屏写一份到工作目录，便于启动窗口被关闭/切走后仍能查；该文件已被 git 忽略。
  try{writeFileSync(new URL('./.admin-codes.txt',import.meta.url),'# 管理员口令（演示固定值，可用 QIYU_ADMIN_CODE 覆盖）· 请勿提交或分享\n'+schools.map(c=>c.schoolName+'  '+codes[c.schoolId]).join('\n')+'\n')}catch{}

@@ -143,6 +143,17 @@ function apply(s,p,a,d){
   case 'join':
     assert(d.agree===true,'请先确认入住说明')
     join(s,p,d.id,d.bed);break
+  case 'bed':{
+    /* 入住后换床：只改本人床号，不换房、不释放房位，因此不动 room.ids 与协商会话。
+       已截止由统一守卫拦下（床位锁定），这里只校验归属与目标床是否空着。 */
+    assert(p.room===d.id,'只有入住本人寝室后才能换床')
+    const r=s.rooms[d.id];assert(r,'房间不存在')
+    const n=+d.bed
+    assert(Number.isInteger(n)&&n>=1&&n<=r.cap,'床号不合法')
+    assert(n!==p.bed,'你已在这张床上')
+    assert(!usedBeds(s,r).has(n),'第 '+n+' 床已被占，请选其他床位')
+    p.bed=n;break
+  }
   case 'chat':{
     const applicant=d.person?s.people[d.person]:p
     assert(r&&r.ids.length&&r.ids.length<r.cap&&applicant&&applicant.building===r.building&&applicant.sex===r.sex&&applicant.room!==r.id,'暂不能发起协商')
@@ -217,6 +228,8 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   return {building:b,beds,used,need,shortfall:Math.max(0,need+used-beds),partial:list.filter(r=>r.used&&r.used<r.cap).length}
  })
  return {version,activities,me:p,fields,habits,interests,config:s.config,closed:s.closed,rooms,chats,quality,audit,ai,
+    aiModel:ai?(process.env.DEEPSEEK_MODEL||'deepseek-v4-flash'):null,
+    aiThinking:ai?process.env.DEEPSEEK_THINKING!=='off':false,
     social,news,
     preview:s.closed?[]:preview(s,p),trace:s.trace?.[p.id]||null,
     board:stats.filter(q=>q.listed&&!q.room&&q.building===p.building&&q.sex===p.sex).map(q=>card(q,p)),
@@ -225,27 +238,53 @@ export function view(s,p,version,ai=false,demo=true,threadId){
     assignedB:stats.filter(q=>q.room&&q.mode==='B').length}
 }
 /* 统一的智能体底层调用：密钥只在服务端读取，永不进前端/日志/源码。
-   返回 {source,body,ok}；无 key / 失败 / 超时都会安全降级，不抛异常。 */
-export async function agentCall(messages,request=fetch,limit=600){
- const fallback={source:'规则说明',body:'',ok:false}
+   返回 {source,body,ok,think,ms,model,reason}；无 key / 失败 / 超时都会安全降级，不抛异常。
+   reason 会原样交给前端显示，便于区分“没配密钥”“密钥无效”“额度不足”“超时”，不再一律显示规则说明。 */
+export async function agentCall(messages,request=fetch,limit=600,opts={}){
+ const fallback={source:'规则说明',body:'',ok:false,reason:'未配置密钥'}
  if(!process.env.DEEPSEEK_API_KEY||!Array.isArray(messages)||!messages.length)return fallback
+ const model=process.env.DEEPSEEK_MODEL||'deepseek-v4-flash'
+ // 思考模式默认开启：模型先推理再出结果。可用 DEEPSEEK_THINKING=off 关掉（更省钱、更快）。
+ const think=opts.think!==false&&process.env.DEEPSEEK_THINKING!=='off'
+ const t0=Date.now()
+ const ms=()=>Date.now()-t0
  try{
   const res=await request('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
-   signal:AbortSignal.timeout(9500),body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-v4-flash',messages,
-    stream:false,thinking:{type:'disabled'},max_tokens:320,temperature:0.2})})
-  const body=(await res.json()).choices?.[0]?.message?.content?.trim()
-  if(res.ok&&body&&body.length<=limit&&!/[<>]|https?:|\d{3}/.test(body))return {source:'DeepSeek',body,ok:true}
- }catch{}
- return {...fallback,source:'规则说明 · 模型暂不可用'}
+   signal:AbortSignal.timeout(think?20000:9500),body:JSON.stringify({model,messages,
+    stream:false,thinking:{type:think?'enabled':'disabled'},max_tokens:think?1600:320,temperature:0.2})})
+  const j=await res.json().catch(()=>null)
+  const msg=j?.choices?.[0]?.message||{}
+  const body=typeof msg.content==='string'?plain(msg.content):''
+  const rawThink=typeof msg.reasoning_content==='string'?msg.reasoning_content.trim():''
+  if(!res.ok)return {...fallback,reason:res.status===401?'密钥无效':res.status===402?'账户额度不足':res.status===429?'请求过于频繁':res.status?'模型返回 '+res.status:'模型未响应',status:res.status,ms:ms()}
+  if(!body)return {...fallback,reason:'模型没有返回内容',ms:ms()}
+  if(body.length>limit)return {...fallback,reason:'输出过长未采用',ms:ms()}
+  if(/[<>]|https?:|\d{3}/.test(body))return {...fallback,reason:'输出未通过安全校验',ms:ms()}
+  return {source:'DeepSeek',body,ok:true,think:brief(rawThink),ms:ms(),model}
+ }catch(err){
+  const timeout=/timeout|abort/i.test(err?.name||'')||/timeout|aborted/i.test(err?.message||'')
+  return {...fallback,reason:timeout?'模型响应超时':'网络不通，未能连上模型',ms:ms()}
+ }
+}
+/* 思考摘要只用于展示，同样过一遍安全过滤：去掉标签/链接/长数字串，压缩空白后截断。 */
+function brief(s){
+ if(!s)return ''
+ const clean=s.replace(/<[^>]*>/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/\d{3,}/g,' ').replace(/\s+/g,' ').trim()
+ return clean.length>220?clean.slice(0,220)+'…':clean
+}
+/* 模型偶发返回 Markdown 强调/标题/代码记号，前端是按纯文本渲染的，这里先规整成纯文本。
+   注意：不剥离尖括号，危险标签仍由上面的安全过滤拦下。 */
+function plain(s){
+ return s.replace(/\*\*|__|`{1,3}/g,'').replace(/^#{1,6}\s+/gm,'').replace(/^\s*[-*]\s+/gm,'· ').replace(/\n{3,}/g,'\n\n').trim()
 }
 export async function explain(facts,request=fetch){
  const fallback={source:'规则说明',body:facts.join('。')+'。'}
  if(!process.env.DEEPSEEK_API_KEY||!facts.length||facts.some(x=>x.includes('未公开偏好')||x.includes('暂时没有其他室友')))return fallback
  const r=await agentCall([
   {role:'system',content:'你是新生寝室助手。只按提供的事实写两句简短温暖的中文匹配说明。不要添加人名、编号、兴趣、数值、隐私或虚构事实。只返回正文，不要 Markdown。'},
-  {role:'user',content:JSON.stringify(facts)}],request,180)
- if(r.ok)return {source:'DeepSeek · AI 说明',body:r.body}
- return {...fallback,source:'规则说明 · 模型暂不可用'}
+  {role:'user',content:JSON.stringify(facts)}],request,180,{think:false})   // 说明文字要求快，不占用思考预算
+ if(r.ok)return {source:'DeepSeek · AI 说明',body:r.body,ms:r.ms}
+ return {...fallback,source:'规则说明 · 模型暂不可用',reason:r.reason}
 }
 /* 智能体场景：调用方只能选场景名，system 提示词固定在服务端，防止提示词注入。 */
 export const AGENT_SCENES={
@@ -255,6 +294,14 @@ export const AGENT_SCENES={
  match:'你是新生寝室社交助手。只依据提供的公开偏好事实，写两句温暖简短的中文，建议从谁开始认识。禁止添加姓名、学号、宿舍号、数值、隐私或虚构内容。只返回正文。'
 }
 export const agentSystem=scene=>AGENT_SCENES[scene]||AGENT_SCENES.general
+/* 无密钥或模型失败时的场景化兜底：给出可操作的建议，而不是一句“暂时无法回答”。
+   来源仍标为“规则说明”，不伪装成模型输出，也不编造事实。 */
+export const AGENT_FALLBACK={
+ general:'我暂时连不上大模型（未配置密钥），先给通用建议：选房优先看作息、卫生与空调偏好是否接近，再看兴趣有没有交集；想认识同好，用「找合拍同学」按共同兴趣找人。',
+ room:'从公开偏好看，优先选作息接近、卫生习惯一致、空调偏好相同的房间。室友相处是否舒服，比房间朝向更影响日常。',
+ social:'破冰可以从共同兴趣开始：聊聊最近在追的剧、常去的球场或自习室；不确定找谁，就用「找合拍同学」，它按公开偏好列出契合度高的人。',
+ match:'已按公开偏好找到合拍同学，可以从共同兴趣聊起。'
+}
 /* 通用智能体接口：system 由服务端白名单给定（防注入），user 为调用方文本。
    供项目内其它智能体复用；输出经与 explain 相同的安全过滤。 */
 export async function agentReply(system,user,request=fetch){
@@ -262,7 +309,8 @@ export async function agentReply(system,user,request=fetch){
  const fallback={source:'规则说明',body:'暂时无法回答，请稍后再试。'}
  if(!text)return {...fallback,body:'请先输入内容。'}
  const r=await agentCall([{role:'system',content:String(system||AGENT_SCENES.general).slice(0,1500)},{role:'user',content:text}],request,600)
- return r.ok?{source:'DeepSeek · 智能体',body:r.body}:{...fallback,source:r.source==='规则说明'?'规则说明':r.source}
+ if(r.ok)return {source:'DeepSeek · 智能体',body:r.body,think:r.think||'',ms:r.ms,model:r.model}
+ return {...fallback,source:'规则说明（'+(r.reason||'模型暂不可用')+'）',reason:r.reason||'模型暂不可用',ms:r.ms}
 }
 /* action 层统一入口：调用方只能传 {scene,user}，这里校验并解析 system，防提示词注入。
    demo 与 schoolAPI 两种模式共用，保证行为一致。 */
@@ -270,7 +318,9 @@ export async function runAgent(d,request=fetch){
  assert(d.scene===undefined||Object.hasOwn(AGENT_SCENES,d.scene),'未知智能体场景')
  const text=typeof d.user==='string'?d.user.trim():''
  assert(text&&text.length<=2000,'请输入内容（不超过 2000 字）')
- return agentReply(agentSystem(d.scene),text,request)
+ const r=await agentReply(agentSystem(d.scene),text,request)
+ // 降级（无 key / 超时 / 输出不合规）时换成场景化规则建议，避免只回一句“无法回答”。
+ return r.source.startsWith('规则说明')?{...r,body:AGENT_FALLBACK[d.scene||'general']}:r
 }
 /* 合拍同学推荐：匹配列表由代码(pair)确定性算出,模型只把公开事实润色成一句温暖说明。
    推荐项 peerId 可直接用于 dmOpen；无匹配或无 key 都安全降级,不影响列表。 */
@@ -284,9 +334,14 @@ export async function matchAnswer(s,p,d,request=fetch){
  const r=await agentCall([
   {role:'system',content:AGENT_SCENES.match},
   {role:'user',content:JSON.stringify(facts)}],request,600)
- return {source:r.ok?'DeepSeek · 智能体':r.source,body:r.ok?r.body:fallback.body,matches}
+ return r.ok
+  ?{source:'DeepSeek · 智能体',body:r.body,matches,think:r.think||'',ms:r.ms,model:r.model}
+  :{...fallback,source:'规则说明（'+(r.reason||'模型暂不可用')+'）',reason:r.reason||'模型暂不可用',matches,ms:r.ms}
 }
 export function app(options={}){
+ // 绑定回环地址时仅服务本机；BIND/QIYU_PUBLIC 指向外部时按实际域名放行 Host，但仍做同源 Origin 校验。
+ const bind=options.bind||process.env.BIND||(process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1')
+ const loopback=bind==='127.0.0.1'||bind==='localhost'
  const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent,matchAnswer})
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
@@ -300,8 +355,12 @@ export function app(options={}){
   const send=(status,o)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(o))}
   try{
     const host=req.headers.host
-    assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
-    if(req.headers.origin)assert(req.headers.origin==='http://'+host,'跨站访问被拒绝')
+    if(loopback)assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
+    if(req.headers.origin){
+      let origin
+      try{origin=new URL(req.headers.origin)}catch{}
+      assert(origin&&origin.host===host,'跨站访问被拒绝')
+    }
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&Object.hasOwn(files,path)){
       const file=files[path],data=await readFile(new URL(file,import.meta.url))
@@ -361,7 +420,8 @@ export function app(options={}){
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||7317)
- const server=app(localOptions())
+ const bind=process.env.BIND||(process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1')
+ const server=app({...localOptions(),bind})
  server.on('error',err=>{console.error(err.code);process.exitCode=1})
- server.listen(port,'127.0.0.1',()=>console.log('栖遇  http://127.0.0.1:'+port))
+ server.listen(port,bind,()=>console.log('栖遇  http://127.0.0.1:'+port))
 }

@@ -106,7 +106,7 @@ function ask(title,body,label,fn){
  confirmAct=fn;modal(title,'<p class="summary">'+body+'</p><div class="actions">'+btn('close','取消','soft')+btn('ok',label,'primary')+'</div>','compact')
 }
 async function api(action,data={}){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:data.v??s?.version,actor:s?.me?.id})})
+ const r=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:data.v??s?.version,actor:s?.me?.id})})
  const j=await r.json()
  if(r.status===401){sessionStorage.removeItem('qiyu');location.reload()}
  if(!r.ok)throw Error(j.error)
@@ -194,7 +194,7 @@ function sidebar(){
  $('sideNav').innerHTML=navItems.map(([a,i,t])=>btn('tab',ic(i)+t+(a==='chats'&&s.chats.length?'<em>'+s.chats.length+'</em>':''),tab===a?'active':'',a)).join('')
   +btn('helper',ic('spark')+'问小栖','askBot')
   +btn('profile',ic('edit')+'个人资料','profile','profile')
- $('sideAdmin').innerHTML=s.role==='student'?'<a class="adminNav" href="/admin" target="_blank" rel="noopener">学校管理 ↗</a>':isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
+ $('sideAdmin').innerHTML=s.role==='student'?'<a class="adminNav" href="admin" target="_blank" rel="noopener">学校管理 ↗</a>':isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
 }
 /* 社交/新闻组件需要的导航:切到指定 tab,可选打开某会话 */
 function navigate(name,id){
@@ -258,7 +258,7 @@ let question='',scope='全校',game='篮球',time='不限时段'
    结果单独存放，不走 applyData，避免污染选房 state。 */
 async function askMatch(q='找合拍同学'){
  if(matchResult&&matchResult._loading)return
- matchResult={_loading:true,source:'规则说明',body:'正在按公开偏好寻找合拍同学…',matches:[]}
+ matchResult={_loading:true,source:'小栖正在思考…',body:'先按公开偏好算出候选，再让模型想一遍怎么开口。',matches:[],think:''}
  if(dialog.open)campusHelper('找合拍同学')
  try{
    const j=await api('agent',{scene:'match',user:q})
@@ -267,15 +267,47 @@ async function askMatch(q='找合拍同学'){
  if(dialog.open)campusHelper('找合拍同学')
  else toast('已找到 '+(matchResult.matches?.length||0)+' 位合拍同学')
 }
+/* 自由提问：关键词规则没有命中时交给智能体（scene=general）。
+   同样先渲染“思考中”，模型返回后连同思考摘要一起刷新。 */
+let agentAnswer=null
+async function askAgent(q){
+ const key=(q||'').trim().slice(0,80),started=Date.now()
+ if(agentAnswer&&agentAnswer._loading&&agentAnswer.q===key)return
+ agentAnswer={q:key,_loading:true,source:'小栖正在思考…',body:'正在理解你的问题，想一想再回答。',think:''}
+ if(dialog.open)campusHelper(key)
+ try{
+   const j=await api('agent',{scene:'general',user:key})
+   agentAnswer={q:key,...j,elapsed:Date.now()-started}
+ }catch(err){agentAnswer={q:key,source:'规则说明',body:err.message,think:'',matches:[]}}
+ if(dialog.open)campusHelper(key)
+}
+function aiBadge(r){
+ if(!r||r._loading)return ''
+ if(r.source&&r.source.startsWith('DeepSeek')){
+   const t=r.ms?(' · 思考 '+(r.ms/1000).toFixed(1)+' s'):''
+   return '<span class="label">'+e(r.source)+t+'</span>'
+ }
+ return '<span class="label">'+e(r.source||'规则说明')+'</span>'
+}
+function thinkBox(r){
+ if(!r||r._loading||!r.think)return ''
+ return '<details class="quiet"><summary>小栖的思考过程（模型推理，仅供查看）</summary><p>'+e(r.think)+'</p></details>'
+}
+const para=t=>e(t||'').replace(/\n/g,'<br>')
 function matchPanel(){
  const r=matchResult
  if(!r)return '<p class="quiet">按公开兴趣与作息，为你找出最合拍、且能直接私聊的同学。点一下开始。</p>'+btn('askMatch','找找合拍同学','primary wide','找合拍同学')
  const list=r.matches||[]
- let h='<div class="reason"><strong>'+e(r.source||'规则说明')+'</strong><p>'+e(r.body||'')+'</p><p class="quiet">推荐由公开偏好算出，只含共同兴趣等信息；点「私聊」即可直接发起会话。</p></div>'
- h+=btn('askMatch','重新推荐','soft','找合拍同学')
+ let h='<div class="reason"><div class="row spread"><strong>'+(String(r.source||'').startsWith('DeepSeek')?'小栖的回答':e(r.source||'规则说明'))+'</strong>'+aiBadge(r)+'</div><p>'+para(r.body)+'</p>'+thinkBox(r)+'<p class="quiet">推荐由公开偏好算出，只含共同兴趣等信息；点「私聊」即可直接发起会话。</p></div>'
+ h+=btn('askMatch',r._loading?'正在思考…':'重新推荐','soft','找合拍同学')
  h+=list.map(m=>'<div class="student"><div class="row spread"><div class="row">'+face({name:m.name||'? '})+'<b>'+e(m.name||'同学')+'</b><span class="label">'+e(m.score)+' 分</span></div>'+btn('dmPeer','私聊','soft',m.peerId)+'</div><p>共同兴趣：'+e((m.commonLikes||[]).join('、')||'—')+'</p></div>').join('')
- if(!list.length)h+='<p class="quiet">暂时没有可推荐的同学，可以多公开一些兴趣。</p>'
+ if(!list.length&&!r._loading)h+='<p class="quiet">暂时没有可推荐的同学，可以多公开一些兴趣。</p>'
  return h
+}
+function agentPanel(q){
+ const r=agentAnswer
+ if(r&&r.q===q)return '<div class="reason"><div class="row spread"><strong>'+(String(r.source||'').startsWith('DeepSeek')?'小栖的回答':e(r.source||'规则说明'))+'</strong>'+aiBadge(r)+'</div><p>'+para(r.body)+'</p>'+thinkBox(r)+'</div>'
+ return '<div class="reason"><strong>小栖正在思考…</strong><p>这个问题不在关键词里，已交给智能体，想一想再回答。</p></div>'
 }
 function campusHelper(q=''){
  question=q.trim().slice(0,80)
@@ -329,9 +361,14 @@ function campusHelper(q=''){
    const hit=nums.map(n=>s.rooms.find(r=>r.building===b&&String(r.no)===n)).find(Boolean)
      ||nums.map(n=>by(b+'-'+n)).find(Boolean)
    if(hit){dialog.close();lobby(hit.id);render();toPanel();return}
-   answer='<p>我能按偏好推荐寝室、查当前楼的房号（试试 '+s.rooms.filter(r=>r.building===b).slice(0,1).map(r=>r.no).join('')+' 这样的真实房号）、找球友和竞赛队友，或发起换寝协商。</p>'
+   /* 关键词规则没命中：真正调用智能体（此前这里只回一段固定文案，模型从未被调用）。 */
+   answer=agentPanel(question)
+   if(!agentAnswer||agentAnswer.q!==question)setTimeout(()=>askAgent(question),0)
  }else answer='<div class="robot">'+bot(p.pet)+'<div><strong>你好，'+e(p.name)+'。</strong><p>想从哪里开始？问我房号、找队友，或者看看分配依据。</p></div></div>'
- modal('问小栖',askLine+actions+answer+'<p class="quiet">本机关键词查询 · 只有明确点击才会发送邀请或申请。</p>')
+ const foot=s.ai
+  ?'<p class="quiet">智能体：'+e(s.aiModel||'DeepSeek')+(s.aiThinking?' · 思考模式':'')+' · 关键词未命中时交给模型作答 · 只有明确点击才会发送邀请或申请。</p>'
+  :'<p class="quiet">本机关键词查询 · 服务端未配置密钥，当前为规则说明 · 只有明确点击才会发送邀请或申请。</p>'
+ modal('问小栖',askLine+actions+answer+foot)
  dialog.dataset.helper='yes'
 }
 function moveActions(c,own,r){
@@ -472,8 +509,15 @@ function grid(){
  const free=list.reduce((n,r)=>n+r.cap-r.used,0),p=my()
  const path=p.room?'已入住 '+by(p.room).no:s.closed?'待协调':p.mode==='A'?'自主选房':'系统托管'
  let note=b!==p.building?'其他楼栋可以浏览。你的分组在'+buildingShort(p.building)+'。':s.closed?(p.room?'分配已完成，来看看你的室友和匹配理由。':'没有符合硬性条件的床位，已转入待协调。'):p.room?'截止前可改选或转为托管，空位由系统补齐。':p.mode==='B'?'已加入托管池，截止后查看结果。你也可以在截止前自己选房。':'选个有空床的房间和室友聊聊，也可以交给我来匹配。'
+ const modeBar=(b===p.building&&!s.closed&&!p.room)
+  ?`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#e8f5f1,#f4fbf8);border:1px solid #cfe8e1">
+     <div style="flex:1;min-width:0"><div style="font-size:11.5px;letter-spacing:.5px;color:#5c7a76">选房方式 · ${p.mode==='B'?'系统托管':'自主选房'}</div><div style="font-size:13px;color:#36535b;margin-top:2px">${p.mode==='B'?'截止后按你的偏好自动分配床位与室友':'自己挑房间，或交给系统帮你分配'}</div></div>
+     ${btn('mode',p.mode==='B'?'改为自主选房':ic('spark',15)+'交给系统托管分配','primary',p.mode==='B'?'A':'B','style="white-space:nowrap"')}
+    </div>`
+  :''
  return `<div class="floorHead">${heading(f+' 层房间', '<span class="label">'+path+'</span>')}
  <div class="sub">共 ${list.length} 间 <span>·</span> ${free} 个空床位</div></div>
+ ${modeBar}
  <div class="roomGrid">${list.map(r=>{
    const left=r.cap-r.used
    return btn('room',`<div class="row spread"><strong>${r.no}</strong><span>${r.self?'我的':!left?'已满':'余 '+left+' 床'}</span></div>
@@ -484,7 +528,7 @@ function grid(){
  ${studyBlock(b,f)}
  <div class="panelFoot">
  <div class="robot">${btn('pet',bot(p.pet),'pet','','aria-label="装扮小栖"')}<div><div class="row spread"><strong>小栖</strong>${btn('advisor',(s.closed?'分配回顾':'选房建议')+ic('right',13),'tiny')}</div><p>${note}</p></div></div>
- ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('advisor','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统匹配'),'primary wide',p.mode==='B'?'A':'B')}
+ ${b!==p.building?btn('changeBuilding','回到'+buildingShort(p.building),'primary wide',p.building):p.room?btn('room',ic('home')+'查看我的寝室 '+by(p.room).no,'primary wide',p.room):s.closed?btn('advisor','查看本轮分配','primary wide'):btn('mode',ic('spark')+(p.mode==='B'?'改为自主选房':'交给系统托管分配'),'primary wide',p.mode==='B'?'A':'B')}
  ${btn('profile',ic('edit',16)+'编辑我的偏好','textBtn wide')}</div>`
 }
 function result(r){
@@ -518,10 +562,10 @@ function detail(r){
  const canChat=!s.closed&&!r.self&&!others&&!full&&r.used>0
  return `${back()}${heading(r.no+' 寝室','<span class="label">'+r.used+' / '+r.cap+' 床</span>')}
  <p class="sub">${buildingShort(r.building)} · ${r.floor} 层 · ${r.cap} 人间</p>
- ${roomDiagram(r,{roomId:r.id,selected:bedPick[r.id]||null,pickable:!s.closed&&!r.self&&!others&&!r.why&&!full})}
+ ${roomDiagram(r,{roomId:r.id,selected:r.self?null:bedPick[r.id]||null,swap:r.self,pickable:!s.closed&&!others&&!r.why&&!full})}
  ${bedPick[r.id]?'<p class="quiet">已选第 '+bedPick[r.id]+' 床 · 点「选择这间房」提交，或再点一次取消</p>':''}
  ${r.self&&s.closed?stepsAfter(p):''}
- ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+'</div>':''}
+ ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+(s.closed?'':'<p>想换床位？直接点房型图里的空床即可，立即生效。</p>')+'</div>':''}
  ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
  ${canChat?'<div class="actions">'+btn('talk',ic('chat',17)+'去聊聊','soft',r.id)+(r.visible?'':btn('access','申请查看','soft',r.id))+'</div>':''}
  ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+whyText(r)+'</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
@@ -595,7 +639,7 @@ function onboarding(){
  const sid=schoolId(),p={sleep:'23:00',clean:'每周三次',study:'图书馆',social:'喜欢安静',likes:[],does:[],avoid:[],mind:[]}
  const schoolsHTML=schools().map(x=>'<button type="button" class="ob-school'+(x.id===sid?' chosen':'')+'" data-act="obSchool" data-v="'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(x.campus)+'</small></button>').join('')
  $('onboard').innerHTML=`<div class="ob-card">
-  <div class="ob-head"><div class="ob-brand"><img src="/mark.svg" alt="">栖遇</div><span class="label">首次使用 · 新生建档</span>
+  <div class="ob-head"><div class="ob-brand"><img src="mark.svg" alt="">栖遇</div><span class="label">首次使用 · 新生建档</span>
    <h1>先认识你，再认识室友</h1><p class="quiet">填写的资料仅保存在本机演示环境。带 <b class="lockTag">${ic('lock',13)}仅本人与本校授权管理员可见</b> 的字段不会出现在公开名片、群聊或给小栖的输入里。</p></div>
   <form id="obForm" autocomplete="off">
    <section class="ob-sec"><h2>${ic('home',17)} 1 · 选择学校</h2><p class="quiet">不同学校的名册、房源与消息彼此隔离，首次进入各校需分别建档。</p><div class="ob-schools">${schoolsHTML}</div></section>
@@ -613,7 +657,7 @@ function onboarding(){
     <label class="ob-field ob-field-row"><span>学号 <input name="studentNo" required maxlength="24" placeholder="演示用虚拟学号"></span><small>请使用虚构信息</small></label>
    </section>
    <section class="ob-sec"><h2>${ic('spark',17)} 4 · 生活偏好 <span class="pvTag soft">用于匹配 · 公开与否由上一步决定</span></h2>
-    ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+(k==='study'?' <span class="pvTag soft">可多选</span>':'')+'</h3>'+pick('ob_'+k,s.fields[k],k==='study'?asList(p[k]):p[k],k==='study')).join('')}
+    ${['sleep','clean','study','social'].map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+(k==='study'?' <span class="pvTag soft">可多选</span>':'')+'</h3>'+pick('ob_'+k,s.fields[k],k==='study'?asList(p[k]):p[k],k==='study')).join('')}
     <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('ob_air',AIR_VALUES,p.air||AIR_DEFAULT)}
     <h3>兴趣爱好</h3>${pick('ob_likes',s.interests,p.likes,true)}
    </section>
@@ -625,7 +669,7 @@ function onboarding(){
    </section>
    <p id="obError" role="alert" class="warning" tabindex="-1"></p>
    <button type="submit" class="primary wide ob-submit" ${s.closed?'disabled':''}>${s.closed?'本轮已截止，暂不能建档':'完成建档，进入选房大厅 '+ic('arrow',16)}</button>
-   <p class="ob-foot quiet">虚构数据 · 本机演示 · 栖望遇见你 · <a href="/admin" target="_blank" rel="noopener">进入学校管理</a></p>
+   <p class="ob-foot quiet">虚构数据 · 本机演示 · 栖望遇见你 · <a href="admin" target="_blank" rel="noopener">进入学校管理</a></p>
   </form></div>`
  updateObCard()
 }
@@ -800,13 +844,18 @@ document.addEventListener('click',event=>{
   case 'admin':tab='admin';room='';chat='';break
   case 'room':lobby(v);break
   case 'bed':{
-   // data-v 形如 "7-301:3"：房号 + 床号。只记在本机，选房时一起提交。
+   // data-v 形如 "7-301:3"：房号 + 床号。未入住时只记在本机，选房时一起提交；
+   // 已在本寝室时点空床即为换床，直接提交（只改床号，不换房、不释放房位）。
    const [rid,ns]=String(v||'').split(':'),n=+ns
    const rr=by(rid)
-   if(!rr||!n||s.closed||rr.self)return
-   if(rr.building!==my().building){toast('其他楼栋仅供浏览，回到本楼再选床');return}
+   if(!rr||!n||s.closed)return
    const slot=(rr.beds||[]).find(x=>x.n===n)
    if(slot&&slot.taken){toast('第 '+n+' 床已经有人了，换个空床试试');return}
+   if(rr.self){
+    if(n===my().bed){toast('你就睡在这张床');return}
+    return run('bed',{id:rid,bed:n},()=>toast('已换到第 '+n+' 床'))
+   }
+   if(rr.building!==my().building){toast('其他楼栋仅供浏览，回到本楼再选床');return}
    if(rr.why){toast(whyText(rr));return}
    bedPick[rid]=bedPick[rid]===n?null:n
    if(room===rid)render();else lobby(rid)
@@ -830,7 +879,11 @@ document.addEventListener('click',event=>{
   case 'pet':showPets();return
   case 'helper':campusHelper(v);return
   case 'askMatch':return askMatch(v)
-  case 'dmPeer':return run('dmOpen',{peerId:v},j=>{tab='chats';chat=j.threadId||j.open||chat;toast('已打开私聊')})
+  case 'dmPeer':return run('dmOpen',{peerId:v},j=>{
+   // 私聊会话窗在学生广场的社交模块里；这里直接跳过去并打开对应会话，避免停在寝室群聊空态。
+   const tid=j.open||j.threadId
+   if(tid)navigate('social',tid);else toast('已打开私聊')
+  })
   case 'meet':return run('meet',{id:v},()=>campusHelper('查看邀约'))
   case 'noMeet':case 'yesMeet':return run('replyMeet',{id:+v,yes:a==='yesMeet'},()=>campusHelper('查看邀约'))
   case 'hidePost':return run('postActivity',{on:false},()=>campusHelper('我的活动卡'))
