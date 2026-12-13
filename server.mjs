@@ -4,19 +4,21 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
-import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview} from './engine.mjs'
+import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview,campusState} from './engine.mjs'
 const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/room-view.js':'room-view.js','/scene.js':'scene.js','/campus-layout.js':'campus-layout.js','/social-ui.js':'social-ui.js','/social.css':'social.css','/news-editor.js':'news-editor.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
 const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
 const fail=msg=>{throw new Error(msg)}
 function assert(cond,msg='请求数据不正确'){if(!cond)fail(msg)}
 /* 初始种子 + 社交新闻;并给一名演示角色赋管理员身份,使管理端发布校闻可被演示。
-   角色仅影响校闻发布权限,不参与匹配、打分或选房。 */
-function baseline(cap=4,perFloor=6,tight=false){
- const s=seedSocial(seed(cap,perFloor,tight))
+   角色仅影响校闻发布权限,不参与匹配、打分或选房。
+   两个入口:首次启动用完整校园(8 栋楼 / 6 人间);reset/演示控制仍用小样本,保证演示可控且测试基线不变。 */
+function withAdmin(s){
  const admin=s.people.xu
  if(admin){admin.role='admin';admin.adminSchools=['ZTBU']}
  return s
 }
+function baseline(cap=4,perFloor=6,tight=false){return withAdmin(seedSocial(seed(cap,perFloor,tight)))}
+function fullCampus(){return withAdmin(seedSocial(campusState('ZTBU')))}
 const text=(x,len=100)=>{assert(typeof x==='string'&&x.trim().length<=len);return x.trim()}
 const opts=(v,choices)=>{assert(Array.isArray(v)&&v.length<=choices.length&&v.every(x=>choices.includes(x)));return [...new Set(v)]}
 function profile(p,d){
@@ -178,7 +180,7 @@ export async function explain(facts,request=fetch){
  return {...fallback,source:'规则说明 · 模型暂不可用'}
 }
 export function app(){
- let state=baseline(),version=1
+ let state=fullCampus(),version=1
  const sessions=new Map(),inflight=new Set()
  function tick(){
   if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
