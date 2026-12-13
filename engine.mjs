@@ -3,35 +3,86 @@ import {buildRooms,schoolConfig,v5Config} from './housing.mjs'
 export {SCHOOLS,schoolConfig} from './housing.mjs'
 export const habits=['夜间语音','烟味','宠物','常带访客','早起闹钟']
 export const interests=['篮球','游戏','阅读','跑步','摄影','音乐','电影','竞赛','旅行','绘画']
-export const fields={sleep:['22:30','23:00','23:30','00:00','00:30','01:00'],clean:['每天','每周三次','每周一次'],study:['图书馆','宿舍','自习室'],social:['喜欢安静','随和','喜欢热闹']}
+export const fields={sleep:['22:30','23:00','23:30','00:00','00:30','01:00'],clean:['每天','每周三次','每周一次'],study:['图书馆','宿舍','自习室'],social:['喜欢安静','随和','喜欢热闹'],air:['怕冷','适中','怕热']}
+// 权重合计 100；空调 12 由学习/社交让渡，作息仍是最高权重。
+export const weights={sleep:32,clean:24,study:12,social:10,interest:10,air:12}
+// 房间分：最弱一对占 55%，平均占 45%。集中一处便于赛后按反馈调参。
+export const roomAgg={min:0.55,mean:0.45}
 const NAMES='安宁 沐沐 柳青 林溪 程程 初夏 知秋 可心 明月 佳一 阿青 亦然 晴晴 思齐 星星 芷晴 嘉嘉 可可 子墨 夏天 一诺 依依 云舒 雨桐 小荷 清禾 晨光 妙妙'.split(' ')
 export function conflict(a,b){
   return a.avoid.some(x=>b.does.includes(x))||b.avoid.some(x=>a.does.includes(x))
 }
+// 老数据没有 air 时按“适中”处理，避免 indexOf 返回 -1 造成档差错误。
+const airOf=p=>Math.max(0,fields.air.indexOf(p.air))
 export function pair(a,b){
   const delta=k=>Math.abs(fields[k].indexOf(a[k])-fields[k].indexOf(b[k]))
   const soft=a.mind.filter(x=>b.does.includes(x)).length+b.mind.filter(x=>a.does.includes(x)).length
   const same=a.likes.filter(x=>b.likes.includes(x))
-  const scores=[Math.max(0,35-8*delta('sleep')),Math.max(0,25-10*delta('clean')),a.study===b.study?15:7,15-5*delta('social'),Math.min(10,same.length*5),-soft*12]
-  return {score:Math.max(0,scores.reduce((x,y)=>x+y,0)),scores}
+  const scores=[
+    Math.max(0,weights.sleep-7*delta('sleep')),
+    Math.max(0,weights.clean-9*delta('clean')),
+    a.study===b.study?weights.study:Math.round(weights.study/2),
+    Math.max(0,weights.social-4*delta('social')),
+    Math.min(weights.interest,same.length*5),
+    Math.max(0,weights.air-5*Math.abs(airOf(a)-airOf(b))),
+    -soft*12,
+  ]
+  return {score:Math.max(0,Math.min(100,scores.reduce((x,y)=>x+y,0))),scores}
+}
+// 房间分 = 0.55 × 最弱一对 + 0.45 × 平均。weak 只输出 id/name，绝不透传偏好字段。
+export function roomStats(group){
+  if(group.length<2)return {score:null,min:null,mean:null,count:0,weak:null}
+  let sum=0,min=Infinity,weak=null,count=0
+  for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+    const p=pair(group[i],group[j]);count++;sum+=p.score
+    if(p.score<min){min=p.score;weak=[group[i],group[j]]}
+  }
+  const mean=sum/count
+  return {score:Math.round(roomAgg.min*min+roomAgg.mean*mean),min:Math.round(min),mean:Math.round(mean),count,
+    weak:weak.map(p=>({id:p.id,name:p.name}))}
+}
+// 只描述差异，不新增事实；最多 3 条，供模型翻译成入住协商建议。
+function gapList(group){
+  const uniq=k=>[...new Set(group.map(p=>p[k]))]
+  const out=[]
+  const sleeps=uniq('sleep')
+  if(sleeps.length>1){
+    const idx=sleeps.map(x=>fields.sleep.indexOf(x))
+    const d=Math.max(...idx)-Math.min(...idx)
+    out.push('作息差 '+d+' 档（'+sleeps.join(' / ')+'）')
+  }
+  const airs=uniq('air')
+  if(airs.includes('怕冷')&&airs.includes('怕热'))out.push('空调偏好相反（怕冷 / 怕热）')
+  else if(airs.length>1)out.push('空调偏好不同（'+airs.join(' / ')+'）')
+  const cleans=uniq('clean')
+  if(cleans.length>1)out.push('打扫频率不同（'+cleans.join(' / ')+'）')
+  return out.slice(0,3)
 }
 export function summary(group){
-  if(group.length<2)return {score:null,facts:['暂时没有其他室友，等待新成员加入'],scores:[]}
-  let count=0,total=0,parts=[0,0,0,0,0,0]
+  const stat=roomStats(group)
+  const base={score:stat.score,min:stat.min,mean:stat.mean}
+  if(group.length<2)return {...base,facts:['暂时没有其他室友，等待新成员加入'],scores:[],gaps:[],weak:null}
+  const masked=group.some(p=>p.visible===false)
+  const parts=[0,0,0,0,0,0,0]
+  let count=0
   group.forEach((a,i)=>group.slice(i+1).forEach(b=>{
-    const p=pair(a,b);count++;total+=p.score;p.scores.forEach((x,j)=>parts[j]+=x)
+    const p=pair(a,b);count++;p.scores.forEach((x,j)=>parts[j]+=x)
   }))
-  if(group.some(p=>p.visible===false))return {score:Math.round(total/count),facts:['分组符合硬性约束，部分成员未公开偏好，建议先协商作息与卫生安排'],scores:[]}
+  if(masked)return {...base,weak:null,gaps:[],facts:['分组符合硬性约束，部分成员未公开偏好，建议先协商作息与卫生安排'],scores:[]}
   const same=k=>group.every(a=>a[k]===group[0][k])
   const facts=[]
   if(same('sleep'))facts.push('大家都习惯在 '+group[0].sleep+' 左右入睡')
-  else if(parts[0]/count>=27)facts.push('大家的入睡时间比较接近')
+  else if(parts[0]/count>=25)facts.push('大家的入睡时间比较接近')
   else facts.push('作息有差异，建议先约定熄灯时间')
   if(same('clean'))facts.push('大家都偏好'+group[0].clean+'打扫')
   else facts.push('打扫频率不完全相同，可以一起定个值日表')
   if(same('study'))facts.push('大家都喜欢在'+group[0].study+'学习')
-  if(parts[5]<0)facts.push('有需要彼此协商的生活习惯，入住前可以再聊聊')
-  return {score:Math.round(total/count),scores:parts.map(x=>Math.round(x/count*10)/10),facts}
+  if(same('air'))facts.push('大家对空调温度的偏好一致（'+group[0].air+'）')
+  else if(parts[5]/count>=7)facts.push('空调温度偏好接近，可以一起定个舒适温度')
+  else facts.push('空调温度偏好差异较大，建议先约定温度区间')
+  if(stat.min<30)facts.push('有一对成员的契合度偏低，入住后需要多沟通')
+  if(parts[6]<0)facts.push('有需要彼此协商的生活习惯，入住前可以再聊聊')
+  return {...base,weak:stat.weak,gaps:gapList(group),facts,scores:parts.map(x=>Math.round(x/count*10)/10)}
 }
 export function check(p,r,members,options={}){
   if(p.school!==r.school||p.sex!==r.sex)return '分组不符'
@@ -144,7 +195,7 @@ export function validate(s){
 }
 function makeStudent(s,id,name,n=0,building=7,school='ZTBU',sex='女'){
   const at=k=>fields[k][n%fields[k].length]
-  return s.people[id]={id,name,school,sex,building,room:null,mode:'B',sleep:at('sleep'),clean:at('clean'),study:at('study'),social:at('social'),likes:[interests[n%10],interests[(n+3)%10]],does:[],avoid:[],mind:[],listed:false,intro:'',visible:true,shared:[],pet:0}
+  return s.people[id]={id,name,school,sex,building,room:null,mode:'B',sleep:at('sleep'),clean:at('clean'),study:at('study'),social:at('social'),air:at('air'),likes:[interests[n%10],interests[(n+3)%10]],does:[],avoid:[],mind:[],listed:false,intro:'',visible:true,shared:[],pet:0}
 }
 const demoList=[
  ['lin','小林','想找作息规律的室友，下课一起去球场吧。',['篮球','阅读']],
