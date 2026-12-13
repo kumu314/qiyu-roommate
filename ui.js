@@ -366,15 +366,31 @@ function stepsAfter(p){
 /* 偏好预演：直接读服务端 preview，展示改一项之后候选的增减与进出房号 */
 function previewBlock(){
  const a=s.audit
- if(!s.preview.length||!a.total)return ''
+ const airRows=airPreviewHint()
+ if(!s.preview.length&&!airRows)return ''
  const rows=s.preview.map(t=>{
   const delta=t.total-a.eligible
   const list=t.ids.map(id=>by(id)).filter(Boolean)
   const tail=list.length?(t.hard?'失去 ':'新增 ')+roomNos(list)+(t.ids.length>list.length?'':'') :'候选不变'
   return '<div class="pvRow"><span class="pvH">'+e(t.h)+'</span><span class="pvDir">改设为'+(t.hard?'强禁区':'介意项')+'</span><b class="'+(delta<0?'down':delta>0?'up':'')+'">'+a.eligible+' → '+t.total+'</b><small>'+tail+'</small></div>'
  }).join('')
- return '<div class="reason pv"><strong>如果我改了主意呢？</strong><p>每次只试改一项，你的原偏好和当前床位都保留。数字是改完之后还能选的房间数。</p>'+rows+
-  '<small>常见演示：把「夜间语音」从介意项改设为强禁区，301 会从候选里消失。</small></div>'
+ return '<div class="reason pv"><strong>如果我改了主意呢？</strong><p>每次只试改一项，你的原偏好和当前床位都保留。数字是改完之后还能选的房间数。</p>'+rows+airRows+
+  '<small>常见演示：把「夜间语音」从介意项改设为强禁区，301 会从候选里消失；把空调从怕热改成怕冷，排斥与加入的房间会即时列出。</small></div>'
+}
+/* T3 预演空调闭环：优先渲染服务端 preview 中的 air 项（kind==='air' / h==='空调' / field==='air'）；
+   后端 T1 未落地时，用本地“空调草稿”提示去编辑偏好，不改原偏好、不在前端算分。 */
+function airPreviewHint(){
+ const p=my(),cur=AIR_VALUES.includes(p.air)?p.air:AIR_DEFAULT
+ const airItems=(s.preview||[]).filter(t=>t&&(t.kind==='air'||t.h==='空调'||t.field==='air'))
+ if(airItems.length){
+  return airItems.map(t=>{
+   const baseline=(t.before??s.audit?.eligible??0),after=(t.total??baseline)
+   const delta=after-baseline
+   const from=t.from||cur,to=t.to||(AIR_VALUES.find(x=>x!==from)||AIR_DEFAULT)
+   return '<div class="pvRow"><span class="pvH">空调偏好</span><span class="pvDir">'+e(from)+' → '+e(to)+'</span><b class="'+(delta<0?'down':delta>0?'up':'')+'">'+e(String(baseline))+' → '+e(String(after))+'</b><small>'+(t.note||'候选房间已按空调偏好重新计算')+'</small></div>'
+  }).join('')
+ }
+ return '<div class="pvRow airDraft"><span class="pvH">空调偏好</span><span class="pvDir">'+e(cur)+' → 怕冷</span><small>在「编辑我的偏好」里切换空调，保存后推荐会按新偏好重算</small></div>'
 }
 function advisor(){
  const a=s.audit,p=my()
@@ -435,6 +451,7 @@ function grid(){
    <div class="pips">${Array.from({length:r.cap},(_,i)=>'<i class="'+(i<r.used?'taken':'')+'">'+ic('bed',17)+'</i>').join('')}</div>`,'roomTile '+(r.self?'mine':left?'':'full'),r.id,'aria-label="'+r.no+' 房间"')
  }).join('')}</div>
  <div class="legend"><i></i>空床位<i></i>已占用</div>
+ ${p.air?'':'<div class="airNotice" style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;min-width:0;margin:10px 0;padding:9px 11px;border-radius:10px;background:var(--soft,#f1f3f9);color:var(--muted,#667);font-size:13px"><span>空调偏好未填写，按适中参与匹配。填写后可改善最弱一对与推荐。</span>'+btn('profile','现在设置','soft')+'</div>'}
  ${studyBlock(b,f)}
  <div class="panelFoot">
  <div class="robot">${btn('pet',bot(p.pet),'pet','','aria-label="装扮小栖"')}<div><div class="row spread"><strong>小栖</strong>${btn('advisor',(s.closed?'分配回顾':'选房建议')+ic('right',13),'tiny')}</div><p>${note}</p></div></div>
@@ -444,10 +461,23 @@ function grid(){
 function result(r){
  const o=r.result
  if(!o)return ''
- const desc=r.self&&s.closed&&exp?exp:{source:'规则说明',body:o.facts.join('。')+'。'}
- return `<div class="reason">${heading(o.score===null?'等待室友':'契合度 '+o.score+' 分','<small>'+e(desc.source)+'</small>')}<p>${e(desc.body)}</p>
- ${o.scores.length?'<details><summary>查看评分依据</summary>'+o.scores.map((v,i)=>'<div class="row spread"><span>'+['作息','卫生','学习','社交','兴趣','介意项'][i]+'</span><b>'+v+'</b></div>').join('')+'<small>寝室两两评分取平均，四舍五入。分数只作规则参考。</small></details>':''}
- ${s.closed&&r.self&&s.ai&&!exp&&o.scores.length?btn('explain',ic('spark')+'生成 AI 理由','soft wide'):''}</div>`
+ const facts=Array.isArray(o.facts)?o.facts:[],gaps=Array.isArray(o.gaps)?o.gaps:[]
+ const body=(facts.length?facts:gaps).join('。')||'分组符合硬性约束。'
+ const desc=r.self&&s.closed&&exp?exp:{source:'规则说明',body:body+'。'}
+ /* 最弱一对：weak 必须是两名有效成员且 min 有数值才显示；null/缺字段一律隐藏，绝不显示 "null"。
+    weak 只有 {id,name}，用不到学生对象，避免带出 avoid/mind/does。窄屏用 flex-wrap 防溢出。 */
+ const weak=Array.isArray(o.weak)&&o.weak.length===2&&o.weak[0]&&o.weak[1]?o.weak:null
+ const weakLine=weak&&typeof o.min==='number'
+  ?'<p class="weakLine" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0;margin:6px 0">'+ic('spark',14)+'<span>最弱一对 <b>'+o.min+'</b> 分 · '+e(weak[0].name)+' 与 '+e(weak[1].name)+'</span></p>'
+  :''
+ /* 评分依据：标签数组与分数须一一对应才渲染，scores.length !== 7 时自动降级（6 项用旧标签，其他长度不显示），不崩、不错位。 */
+ const scores=Array.isArray(o.scores)?o.scores:[]
+ const labels=scoreLabels(scores.length)
+ const showScores=scores.length>0&&labels.length===scores.length
+ const scoreBlock=showScores?'<details class="scoreDetail"><summary>查看评分依据</summary>'+scores.map((v,i)=>'<div class="row spread"><span>'+labels[i]+'</span><b>'+v+'</b></div>').join('')+'<small>'+(scores.length===7?SCORE_NOTE_NEW:SCORE_NOTE_OLD)+'</small></details>':''
+ return `<div class="reason">${heading(o.score===null||o.score===undefined?'等待室友':'契合度 '+o.score+' 分','<small>'+e(desc.source)+'</small>')}${weakLine}<p>${e(desc.body)}</p>
+ ${scoreBlock}
+ ${s.closed&&r.self&&s.ai&&!exp&&showScores?btn('explain',ic('spark')+'生成 AI 理由','soft wide'):''}</div>`
 }
 function whyText(r){
  if(r.why==='床位已满')return '这间已经住满（'+r.cap+' / '+r.cap+' 床），在「小栖的执行步骤」里记为满房排除。'
@@ -513,12 +543,19 @@ function render(){
 }
 const pick=(key,vals,cur,multi=false)=>'<div class="picks">'+vals.map(v=>'<label><input type="'+(multi?'checkbox':'radio')+'" name="'+key+'" value="'+v+'" '+((multi?cur.includes(v):cur===v)?'checked':'')+'><span>'+v+'</span></label>').join('')+'</div>'
 const box=(name,value,label)=>'<label class="check"><input type="checkbox" name="'+name+'" '+(value?'checked':'')+'>'+label+'</label>'
+/* T3 空调维度：后端未返回 air 时按"适中"兜底；评分标签顺序须与 T0 契约（engine.pair 的 scores）一致。
+   契约 7 项在"兴趣"和"介意项"之间插入"空调"；旧后端 6 项时自动去掉空调标签，不错位、不崩。 */
+const AIR_VALUES=['怕冷','适中','怕热'],AIR_DEFAULT='适中'
+const scoreLabels=n=>n===7?['作息','卫生','学习','社交','兴趣','空调','介意项']:['作息','卫生','学习','社交','兴趣','介意项']
+const SCORE_NOTE_OLD='寝室两两评分取平均，四舍五入。分数只作规则参考。'
+const SCORE_NOTE_NEW='最弱一对占 55%、整体平均占 45%。分数只作规则参考。'
 
 /* ---------- 首次建档 ---------- */
 /* 公开名片只由昵称 + 主动公开的偏好构成；实名/学院/学号/强禁区/介意项/私密行为绝不进入。 */
 function publicTagsFrom(d){
  const out=[]
  for(const k of ['sleep','clean','study','social'])if(d[k])out.push(d[k])
+ if(d.air&&d.air!==AIR_DEFAULT)out.push(d.air)
  if(d.likes)out.push(...d.likes)
  return out
 }
@@ -545,6 +582,7 @@ function onboarding(){
    </section>
    <section class="ob-sec"><h2>${ic('spark',17)} 4 · 生活偏好 <span class="pvTag soft">用于匹配 · 公开与否由上一步决定</span></h2>
     ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick('ob_'+k,s.fields[k],p[k])).join('')}
+    <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('ob_air',AIR_VALUES,p.air||AIR_DEFAULT)}
     <h3>兴趣爱好</h3>${pick('ob_likes',s.interests,p.likes,true)}
    </section>
    <section class="ob-sec ob-private"><h2>${ic('lock',17)} 5 · 边界与禁区 <span class="pvTag">只用于匹配，绝不公开展示</span></h2>
@@ -564,7 +602,7 @@ function updateObCard(){
  const d=Object.fromEntries(new FormData(f)),vis=f.elements.visible.checked
  $('obCard').querySelector('.pname').textContent=d.nickname?d.nickname:'你的昵称'
  $('obCard').querySelector('.pintro').textContent=d.intro?d.intro:'填完昵称和偏好后显示'
- const tags=vis?publicTagsFrom({sleep:d.ob_sleep,clean:d.ob_clean,study:d.ob_study,social:d.ob_social,likes:f.querySelectorAll('input[name="ob_likes"]:checked')?[...f.querySelectorAll('input[name="ob_likes"]:checked')].map(x=>x.value):[]}):[]
+ const tags=vis?publicTagsFrom({sleep:d.ob_sleep,clean:d.ob_clean,study:d.ob_study,social:d.ob_social,air:d.ob_air||AIR_DEFAULT,likes:f.querySelectorAll('input[name="ob_likes"]:checked')?[...f.querySelectorAll('input[name="ob_likes"]:checked')].map(x=>x.value):[]}):[]
  $('obCard').querySelector('.tags').innerHTML=tags.length?tags.map(t=>'<span>'+e(t)+'</span>').join(''):'<span>习惯未公开</span>'
 }
 async function submitOnboarding(form){
@@ -574,6 +612,7 @@ async function submitOnboarding(form){
  for(const k of ['nickname','realName','college','studentNo','intro'])values[k]=d.get(k).trim()
  for(const k of Object.keys(s.fields))values[k]=d.get('ob_'+k)
  for(const k of ['likes','does','avoid','mind'])values[k]=d.getAll('ob_'+k)
+ values.air=AIR_VALUES.includes(d.get('ob_air'))?d.get('ob_air'):AIR_DEFAULT
  values.visible=d.has('visible')
  const button=form.querySelector('.ob-submit')
  waiting=true;button.disabled=true
@@ -593,6 +632,8 @@ function profile(){
  ${box('visible',p.visible,'对同组公开习惯和兴趣。取消后可在协商中指定好友查看')}
  ${p.shared.length?btn('unshare','收回全部标签分享（'+p.shared.length+' 人）','textBtn wide'):''}
  ${Object.keys(s.fields).map((k,i)=>'<h3>'+['入睡时间','卫生频率','学习地点','社交偏好'][i]+'</h3>'+pick(k,s.fields[k],p[k])).join('')}
+ <h3>空调偏好 <span class="pvTag soft">怕冷 / 适中 / 怕热</span></h3>${pick('air',AIR_VALUES,p.air||AIR_DEFAULT)}
+ ${p.air?'':'<p class="quiet airHint">'+ic('spark',14)+' 未填写，按适中参与匹配。选择后可改变最弱一对与推荐。</p>'}
  <h3>兴趣爱好</h3>${pick('likes',s.interests,p.likes,true)}
  <p class="quiet">下列信息仅参与计算，不对其他同学展示。</p>
  <h3>我的行为</h3>${pick('does',s.habits,p.does,true)}

@@ -28,6 +28,8 @@ function profile(p,d){
  for(const k of ['does','avoid','mind','likes'])p[k]=opts(d[k],k==='likes'?interests:habits)
  assert(!p.avoid.some(x=>p.mind.includes(x)),'同一项不能既是强禁区又是介意项')
  p.intro=text(d.intro,72);p.visible=!!d.visible
+ /* T3 空调：白名单校验并保存；fields 尚未含 air 时也能演示，T1 把它并入 fields 后此段自动冗余无害。 */
+ if(d.air!==undefined){assert(['怕冷','适中','怕热'].includes(d.air),'空调偏好只能是怕冷/适中/怕热');p.air=d.air}
 }
 function join(s,p,id){
  const r=s.rooms[id];assert(r,'房间不存在')
@@ -126,7 +128,14 @@ function apply(s,p,a,d){
  return s
 }
 const short=p=>({id:p.id,name:p.name})
-function card(p,viewer){return {...short(p),intro:p.intro,tags:p.visible||p.id===viewer.id||p.shared.includes(viewer.id)?[p.sleep+' 睡',p.clean+'打扫',p.study,p.social,...p.likes]:[]}}
+/* T3 公开标签：空调属于生活习惯（与作息同级），不是敏感项；禁区/介意项/visible 分级不动。
+   air 缺省时不显示标签也不显示 undefined，兼容旧数据（T1 落地前 people 无 air）。 */
+function card(p,viewer){
+ const tags=p.visible||p.id===viewer.id||p.shared.includes(viewer.id)
+  ?[p.sleep+' 睡',p.clean+'打扫',p.study,p.social,...(p.air?[p.air]:[]),...p.likes]
+  :[]
+ return {...short(p),intro:p.intro,tags}
+}
 export function view(s,p,version,ai=false,demo=true,threadId){
  const chats=s.chats.filter(c=>canChat(s,p,c)).map(c=>({
   ...c,joined:s.people[c.applicant].room===c.room,person:card(s.people[c.applicant],p),
