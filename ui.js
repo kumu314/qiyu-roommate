@@ -233,7 +233,7 @@ function hud(){
  const available=here.reduce((n,r)=>n+r.cap-r.used,0)
  const floors=[...new Set(here.map(r=>r.floor))].sort((x,y)=>y-x)
  $('hud').innerHTML=`<div class="heroText">
- <small class="status"><i></i>${s.closed?'分配已结束':'选房开放中'}<span id="timer"></span></small>
+ <small class="status"><i></i>${s.closed?'分配已结束':s.config.startAt?'选房进行中':'选房开放中'}<span id="timer"></span></small>
  ${btn('building',buildingShort(b)+ic('down',23),'building')}
  <div class="sub">${ic('pin',16)}${e(campusName())} · 新生社区<span>/</span>${capOf(b)} 人间<span>/</span>余 ${available} 床</div></div>
  <div id="floors">${floors.map(n=>btn('floor',n+'<span>F</span>',n===f?'selected':'',n,'aria-label="'+n+'楼" aria-pressed="'+(n===f)+'"')).join('')}</div>
@@ -702,7 +702,7 @@ function tick(){
  if(!s)return
  if($('timer')&&s.config.endAt&&!s.closed){
    const d=Math.max(0,Math.ceil((s.config.endAt-Date.now())/1000))
-   $('timer').textContent=' · '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0')
+   $('timer').textContent=' · 剩余 '+Math.floor(d/60)+':'+String(d%60).padStart(2,'0')
  }
 }
 function setLight(t){

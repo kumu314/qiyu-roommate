@@ -109,6 +109,18 @@ tr:last-child td{border-bottom:0}
 .empty-row{padding:24px;text-align:center;color:var(--muted)}
 .dashboard-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .dashboard-grid .section-block{margin-top:20px}
+.round-bar{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:var(--wash)}
+.round-dot{width:10px;height:10px;margin-top:5px;flex:0 0 auto;border-radius:50%;background:#b7c9c6}
+.round-bar[data-state=open]{border-color:#c7e5de;background:#eefaf6}
+.round-bar[data-state=open] .round-dot{background:var(--green);box-shadow:0 0 0 4px #10685e1f}
+.round-bar[data-state=closed]{border-color:#efd6c8;background:#fdf4ef}
+.round-bar[data-state=closed] .round-dot{background:var(--danger);box-shadow:0 0 0 4px #a34c3e1f}
+.round-text{display:flex;flex-direction:column;gap:3px;font-size:13px}
+.round-text strong{font-size:14px}
+.round-actions{display:flex;gap:10px;align-items:stretch}
+.round-actions .primary-button,.round-actions .danger-button{flex:1 1 0;width:auto;margin-top:0}
+.primary-button:disabled,.secondary-button:disabled,.danger-button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.form-stack input:disabled,.form-stack select:disabled,.form-stack .check-row:has(input:disabled){opacity:.55;cursor:not-allowed}
 .check-row{display:flex;align-items:center;gap:9px;font-weight:500}
 .check-row input{width:17px;height:17px;accent-color:var(--green)}
 .inline-form{grid-template-columns:1fr 1fr;align-items:end}

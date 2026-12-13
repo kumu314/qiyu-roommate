@@ -76,6 +76,16 @@ function settle(s){
  assignBeds(out)
  return out
 }
+// 新一轮：只清空床位与结算产物，保留学生名册、偏好、建档资料和校闻。
+// 换寝会话绑定的是结算后的床位，重开后必然失效，一并移除；普通私聊与广场保留。
+function reopen(s){
+ for(const p of Object.values(s.people)){p.room=null;p.bed=null;p.locked=false}
+ for(const r of Object.values(s.rooms))r.ids=[]
+ s.chats=s.chats.filter(c=>!c.move)
+ s.pending=[];s.reasons={};s.closed=false
+ s.config.startAt=0;s.config.endAt=0
+ return s
+}
 function apply(s,p,a,d){
  const r=s.rooms[d.id]
  if(a==='reset')return baseline()
@@ -92,12 +102,26 @@ function apply(s,p,a,d){
   if(soc!==false){if(soc&&soc.threadId){d.open=soc.threadId}return s}
   if(a==='socialThread'){d.open=d.threadId;return s}
  const ongoing=s.chats.find(c=>c.id===d.chat&&c.move)
- assert(!s.closed||(ongoing&&['send','permit','ask'].includes(a))||['share','unshare'].includes(a),'本轮选房已截止')
+ // startRound 必须放行：截止后正是靠它开新一轮。
+ assert(!s.closed||a==='startRound'||(ongoing&&['send','permit','ask'].includes(a))||['share','unshare'].includes(a),'本轮选房已截止')
  switch(a){
+  case 'startRound':{
+    // 开始本轮：正式开放并把「本轮时长」折算成截止时刻；时长 0 表示由管理员手动截止。
+    // 已截止时开启新一轮（清空床位、保留名册），否则只重置计时，不动已有选房结果。
+    assert([0,1,5,10,30,60].includes(d.minutes))
+    if(s.closed)reopen(s)
+    s.config.startAt=Date.now()
+    s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0
+    break
+  }
   case 'settings':
     s.config.cross=!!d.cross;s.config.single=!!d.single
-    assert([0,1,5,10,30,60].includes(d.minutes))
-    s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0;break
+    // 调剂规则可以单独保存；只有显式带了时长才动计时（老入口会带，管理端表单不带）。
+    if(d.minutes!==undefined){
+      assert([0,1,5,10,30,60].includes(d.minutes))
+      if(d.minutes&&!s.config.startAt)s.config.startAt=Date.now()
+      s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0
+    }break
   case 'finish':return settle(s)
   case 'save':
     profile(p,d)

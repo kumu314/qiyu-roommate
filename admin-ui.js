@@ -117,16 +117,67 @@ function renderOverview(data) {
   wrap.append(table)
 }
 
+function pad(n) {
+  return String(n).padStart(2, '0')
+}
+
+function clockText(ms) {
+  const d = new Date(Number(ms))
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function remainText(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
+}
+
+// 「开始本轮 / 截止」是真正驱动 state 的两个键：这里只读服务端返回的 config 与 closed，
+// 不做本地乐观判断，避免按钮和实际轮次状态说两套话。
+function renderRound(data) {
+  const config = data.config || {}
+  const closed = !!data.closed
+  const started = Number(config.startAt) > 0
+  const bar = $('round-bar')
+  if (!bar) return
+  bar.dataset.state = closed ? 'closed' : started ? 'open' : 'idle'
+  const stateText = $('round-state')
+  const detail = $('round-detail')
+  if (closed) {
+    stateText.textContent = '本轮已截止'
+    detail.textContent = `已结算 · 系统分配 ${data.assignedB ?? 0} 人 · 待协调 ${data.remaining ?? 0} 人`
+  } else if (started) {
+    stateText.textContent = '本轮进行中'
+    detail.textContent = config.endAt
+      ? `本轮 ${clockText(config.startAt)} 开放 · 剩余 ${remainText(config.endAt - Date.now())} 自动结算`
+      : `本轮 ${clockText(config.startAt)} 开放 · 手动截止`
+  } else {
+    stateText.textContent = '本轮尚未开始'
+    detail.textContent = '点「开始本轮」后学生端才进入正式选房'
+  }
+  $('start-button').textContent = closed ? '开始新一轮' : started ? '重新开始本轮' : '开始本轮'
+  $('start-button').disabled = false
+  $('finish-button').disabled = closed
+}
+
+function tickRound() {
+  if (!state.data || state.data.closed) return
+  const config = state.data.config || {}
+  if (!(Number(config.startAt) > 0) || !config.endAt) return
+  $('round-detail').textContent = `本轮 ${clockText(config.startAt)} 开放 · 剩余 ${remainText(config.endAt - Date.now())} 自动结算`
+}
+
 function renderConfig(data) {
   const config = data.config || {}
   setText('dashboard-title', data.schools?.find(s => s.schoolId === data.schoolId)?.schoolName || '管理后台')
   setText('dashboard-subtitle', `${config.schoolName || ''} · ${config.campusName || ''} · 已建档 ${data.registered ?? 0} 人`)
   $('closed-badge').hidden = !data.closed
 
-  for(const sel of ['#settings-form','#capacity-form']) {
-    for(const item of $(sel.slice(1)).elements)item.disabled=!!data.closed
+  // 截止后锁住容量与调剂：改容量会让已结算的床位对不上。开始按钮必须保持可点，否则没法开新一轮。
+  for (const form of ['settings-form', 'capacity-form']) {
+    for (const item of $(form).elements) item.disabled = !!data.closed && item.id !== 'start-button'
   }
-  $('finish-button').disabled=!!data.closed
+
+  renderRound(data)
   const buildingSelect = $('building-select')
   buildingSelect.replaceChildren()
   for (const building of config.buildings || []) {
@@ -286,10 +337,20 @@ $('login-form').addEventListener('submit', async (event) => {
 $('settings-form').addEventListener('submit', async (event) => {
   event.preventDefault()
   await runAdminAction('settings', {
-    minutes: Number($('minutes-select').value),
     cross: $('cross-input').checked,
     single: $('single-input').checked
-  }, '截止与调剂设置已保存')
+  }, '调剂规则已保存')
+})
+
+$('start-button').addEventListener('click', async () => {
+  const minutes = Number($('minutes-select').value)
+  const closed = !!state.data?.closed
+  const tail = minutes ? `${minutes} 分钟后自动截止。` : '本轮由你手动截止。'
+  const tip = closed
+    ? `开始新一轮会清空本轮已选床位与结算结果，学生名册、偏好和校闻保留。${tail}\n确定继续吗？`
+    : `确定开始本轮吗？学生端会立即进入正式选房，${tail}`
+  if (!window.confirm(tip)) return
+  await runAdminAction('startRound', { minutes }, closed ? '新一轮已开始 · 床位已清空' : '本轮已开始')
 })
 
 $('capacity-form').addEventListener('submit', async (event) => {
@@ -311,7 +372,7 @@ $('news-form').addEventListener('submit', async (event) => {
 })
 
 $('finish-button').addEventListener('click', async () => {
-  if (!window.confirm('确定立即截止并结算当前学校吗？该操作会生成分配结果。')) return
+  if (!window.confirm('确定立即截止并结算吗？系统会锁定自选床位并为未入住学生分配，截止后可用「开始新一轮」重开。')) return
   await runAdminAction('finish', {}, '已截止并完成结算')
 })
 
@@ -333,6 +394,13 @@ $('next-page').addEventListener('click', () => {
 })
 
 $('refresh-button').addEventListener('click', refresh)
+
+// 倒计时每秒刷新；到点后服务端下一次请求会自动结算，这里顺手拉一次数据让界面跟上。
+setInterval(() => {
+  tickRound()
+  const config = state.data?.config
+  if (state.data && !state.data.closed && config?.endAt && Date.now() >= config.endAt) refresh()
+}, 1000)
 
 $('logout-button').addEventListener('click', async () => {
   try {

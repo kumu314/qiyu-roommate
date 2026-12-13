@@ -33,7 +33,7 @@ const second={realName:'模拟丙丁',college:'演示学院乙',studentNo:'QYU90
 test('访客只有学校与填写选项，不能切换他人、重置、发校闻或查名册',async()=>{
  const a=await client()
  assert(a.s.needsOnboarding);assert(!a.s.me&&!a.s.actors&&!a.s.rooms)
- for(const action of ['actor','setup','finish','settings','reset','adminRoster','newsPublish','save','capacity'])await a.act(action,{role:'admin'},403)
+ for(const action of ['actor','setup','finish','settings','startRound','reset','adminRoster','newsPublish','save','capacity'])await a.act(action,{role:'admin'},403)
  await a.act('adminLogin',{schoolId:'DEMO',code:codes.ZTBU},403)
 })
 test('两校独立配置，自习室成对共享，八栋床位统计正确',async()=>{

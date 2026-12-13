@@ -65,15 +65,22 @@
       <section class="section-block" aria-labelledby="settings-title">
         <div class="section-heading compact-heading">
           <div>
-            <h2 id="settings-title">截止与调剂</h2>
-            <p class="muted">设置选房截止时间与自动调剂规则。</p>
+            <h2 id="settings-title">本轮开始与截止</h2>
+            <p class="muted">先点「开始本轮」正式开放选房，到点自动结算，也可以随时手动截止。</p>
+          </div>
+        </div>
+        <div id="round-bar" class="round-bar" data-state="idle">
+          <span class="round-dot" aria-hidden="true"></span>
+          <div class="round-text">
+            <strong id="round-state">本轮尚未开始</strong>
+            <span id="round-detail" class="muted"></span>
           </div>
         </div>
         <form id="settings-form" class="form-stack">
           <label>
-            <span>截止时间</span>
+            <span>本轮时长</span>
             <select id="minutes-select" name="minutes">
-              <option value="0">手动截止</option>
+              <option value="0">不设时限（手动截止）</option>
               <option value="1">1 分钟</option>
               <option value="5">5 分钟</option>
               <option value="10">10 分钟</option>
@@ -81,11 +88,14 @@
               <option value="60">60 分钟</option>
             </select>
           </label>
+          <div class="round-actions">
+            <button id="start-button" class="primary-button" type="button">开始本轮</button>
+            <button id="finish-button" class="danger-button" type="button">截止并结算</button>
+          </div>
           <label class="check-row"><input id="cross-input" type="checkbox"><span>允许跨楼调剂</span></label>
           <label class="check-row"><input id="single-input" type="checkbox"><span>允许单人间</span></label>
-          <button class="primary-button" type="submit">保存设置</button>
+          <button class="secondary-button" type="submit">保存调剂规则</button>
         </form>
-        <button id="finish-button" class="danger-button" type="button">立即截止并结算</button>
       </section>
 
       <section class="section-block" aria-labelledby="capacity-title">

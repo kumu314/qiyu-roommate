@@ -296,7 +296,7 @@ function addApplicants(s,building,school){
 // V5 小样本入口：仅供原测试与对照实验使用，行为与旧版一致。
 export function seed(cap=4,perFloor=6,tight=false){
  const {rooms,studyRooms}=buildRooms(v5Config(cap,perFloor,tight))
- const s={rooms,studyRooms,people:{},chats:[],invites:[],seq:0,closed:false,pending:[],reasons:{},config:{cap,perFloor,tight,cross:false,single:false,endAt:0,schoolId:'ZTBU'}}
+ const s={rooms,studyRooms,people:{},chats:[],invites:[],seq:0,closed:false,pending:[],reasons:{},config:{cap,perFloor,tight,cross:false,single:false,startAt:0,endAt:0,schoolId:'ZTBU'}}
  const student=(id,name,n=0,building=7,sex='女')=>makeStudent(s,id,name,n,building,'ZTBU',sex)
  let serial=0
  for(const r of Object.values(s.rooms)){
@@ -334,7 +334,7 @@ export function campusState(schoolId='ZTBU',opts={}){
  const config=schoolConfig(schoolId)
  const {rooms,studyRooms}=buildRooms(config,opts.overrides||{})
  const s={rooms,studyRooms,people:{},chats:[],invites:[],seq:0,closed:false,pending:[],reasons:{},
-   config:{...config,cross:false,single:false,endAt:0}}
+   config:{...config,cross:false,single:false,startAt:0,endAt:0}}
  const anchor=opts.anchor??(config.buildings.includes(7)?7:config.buildings[0])
  let serial=0
  const make=(id,name,n)=>makeStudent(s,id,name,n,anchor,config.schoolId)

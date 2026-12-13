@@ -3,7 +3,7 @@ import {writeFileSync} from 'node:fs'
 import {schools,createSchool,register,checkBio,baseView,checkInput,overview,roster,publish,setCapacity} from './schools.mjs'
 import {plan,validate,summary,roomPeople} from './engine.mjs'
 
-const adminOps=['adminRoster','settings','capacity','finish','newsPublish']
+const adminOps=['adminRoster','settings','capacity','finish','startRound','newsPublish']
 const studentOps=new Set(['explain','agent','save','unshare','share','pet','list','mode','join','chat','send','permit','ask','postActivity','meet','replyMeet','transfer','agreeMove','draftMove','dmOpen','dmSend','socialThread'])
 const deny=()=>checkInput(false,'当前身份无此权限',403)
 const equal=(a,b)=>{
