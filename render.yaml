@@ -1,0 +1,21 @@
+# Render Blueprint：一键部署「栖遇」公网演示
+# 用法：https://render.com/deploy?repo=https://github.com/kumu314/qiyu-roommate
+# 免费实例为演示用途：15 分钟无访问会休眠，下次访问冷启动约 30 秒。
+services:
+  - type: web
+    name: qiyu-roommate
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: echo "无需构建：零依赖 Node 服务"
+    startCommand: node serve-public.mjs
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      # 管理端口令（逗号分隔、按学校顺序 ZTBU,DEMO）。不填则每次启动随机，重启后需重新查看日志。
+      - key: QIYU_ADMIN_CODES
+        sync: false
+      # 智能体密钥。不填则自动降级为规则说明，不影响选房与匹配。
+      - key: DEEPSEEK_API_KEY
+        sync: false
