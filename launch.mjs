@@ -1,8 +1,9 @@
+import './env.mjs' // 必须最先：加载项目根 .env（已 gitignore），之后模块才能读到 DEEPSEEK_API_KEY
 import {localOptions} from './school-api.mjs'
 import {app} from './server.mjs'
 import {spawn} from 'node:child_process'
 const server=app(localOptions())
-let port=7317
+let port=Number(process.env.PORT)||7317
 const open=()=>server.listen(port,'127.0.0.1')
 server.on('error',e=>{
  if(e.code==='EADDRINUSE'&&port<7330){port++;return open()}
