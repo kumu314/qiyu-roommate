@@ -2,9 +2,10 @@ import './env.mjs' // 必须最先：加载项目根 .env（已 gitignore），�
 import {localOptions} from './school-api.mjs'
 import {app} from './server.mjs'
 import {spawn} from 'node:child_process'
-const server=app(localOptions())
+const bind=process.env.BIND||'127.0.0.1'
+const server=app({...localOptions(),bind})
 let port=Number(process.env.PORT)||7317
-const open=()=>server.listen(port,'127.0.0.1')
+const open=()=>server.listen(port,bind)
 server.on('error',e=>{
  if(e.code==='EADDRINUSE'&&port<7330){port++;return open()}
  console.error('无法启动本机服务',e.code);process.exitCode=1
