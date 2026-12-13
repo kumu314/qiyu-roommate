@@ -1,0 +1,15 @@
+{
+  "name": "qiyu-roommate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "栖遇 · 高校新生智能选房与室友匹配（本机演示原型，可配置为公网演示）",
+  "type": "module",
+  "scripts": {
+    "start": "node launch.mjs --no-open",
+    "verify": "node verify.mjs",
+    "test": "node --test verify.mjs tests/*.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

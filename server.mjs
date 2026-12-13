@@ -245,6 +245,7 @@ export async function matchAnswer(s,p,d,request=fetch){
  return {source:r.ok?'DeepSeek · 智能体':r.source,body:r.ok?r.body:fallback.body,matches}
 }
 export function app(options={}){
+ const PUBLIC=!!process.env.QIYU_PUBLIC
  const handle=options.demo?null:schoolAPI({...options,profile,apply,view,explain,runAgent,matchAnswer})
  let state=options.demo?fullCampus():null,version=1
  const sessions=new Map(),inflight=new Set()
@@ -258,8 +259,10 @@ export function app(options={}){
   const send=(status,o)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(o))}
   try{
     const host=req.headers.host
-    assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
-    if(req.headers.origin)assert(req.headers.origin==='http://'+host,'跨站访问被拒绝')
+    if(!PUBLIC){
+      assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
+      if(req.headers.origin)assert(req.headers.origin==='http://'+host,'跨站访问被拒绝')
+    }
     const path=req.url.split('?')[0]
     if(req.method==='GET'&&Object.hasOwn(files,path)){
       const file=files[path],data=await readFile(new URL(file,import.meta.url))
@@ -321,5 +324,5 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
  const port=Number(process.env.PORT||7317)
  const server=app(localOptions())
  server.on('error',err=>{console.error(err.code);process.exitCode=1})
- server.listen(port,'127.0.0.1',()=>console.log('栖遇  http://127.0.0.1:'+port))
+ server.listen(port,process.env.QIYU_PUBLIC?'0.0.0.0':'127.0.0.1',()=>console.log('栖遇  http://127.0.0.1:'+port))
 }

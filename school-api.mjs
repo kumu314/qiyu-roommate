@@ -15,7 +15,12 @@ export function newCodes(){
 export function localOptions(argv=process.argv){
  if(argv.includes('--demo')){console.log('独立演示模式 · 仅限虚构身份，未启用校管接口');return {demo:true}}
  const codes=newCodes()
- console.log('管理端路径 /admin · 仅限本机，请勿分享以下本次启动口令')
+ // 公网部署可用 QIYU_ADMIN_CODES 固定口令（逗号分隔、按学校顺序，每项>=8位）；不设则每次随机。默认本机行为不变。
+ if(process.env.QIYU_PUBLIC&&process.env.QIYU_ADMIN_CODES){
+   const arr=process.env.QIYU_ADMIN_CODES.split(',').map(s=>s.trim()).filter(Boolean)
+   schools.forEach((c,i)=>{if(arr[i]&&arr[i].length>=8)codes[c.schoolId]=arr[i]})
+ }
+ console.log('管理端路径 /admin · '+(process.env.QIYU_PUBLIC?'公网模式，请妥善保管以下管理口令':'仅限本机，请勿分享以下本次启动口令'))
  for(const c of schools) console.log(c.schoolName+'  '+codes[c.schoolId])
  return {codes}
 }
