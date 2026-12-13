@@ -874,7 +874,11 @@ document.addEventListener('click',event=>{
   case 'pet':showPets();return
   case 'helper':campusHelper(v);return
   case 'askMatch':return askMatch(v)
-  case 'dmPeer':return run('dmOpen',{peerId:v},j=>{tab='chats';chat=j.threadId||j.open||chat;toast('已打开私聊')})
+  case 'dmPeer':return run('dmOpen',{peerId:v},j=>{
+   // 私聊会话窗在学生广场的社交模块里；这里直接跳过去并打开对应会话，避免停在寝室群聊空态。
+   const tid=j.open||j.threadId
+   if(tid)navigate('social',tid);else toast('已打开私聊')
+  })
   case 'meet':return run('meet',{id:v},()=>campusHelper('查看邀约'))
   case 'noMeet':case 'yesMeet':return run('replyMeet',{id:+v,yes:a==='yesMeet'},()=>campusHelper('查看邀约'))
   case 'hidePost':return run('postActivity',{on:false},()=>campusHelper('我的活动卡'))
