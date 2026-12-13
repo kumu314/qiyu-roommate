@@ -10,7 +10,9 @@ const equal=(a,b)=>{
  return left.length===right.length&&timingSafeEqual(left,right)
 }
 export function newCodes(){
- return Object.fromEntries(schools.map(c=>[c.schoolId,randomBytes(6).toString('hex')]))
+ // 部署环境可用 ADMIN_CODE 固定管理口令；未设置时仍每次启动随机生成。
+ const fixed=process.env.ADMIN_CODE
+ return Object.fromEntries(schools.map(c=>[c.schoolId,fixed||randomBytes(6).toString('hex')]))
 }
 export function localOptions(argv=process.argv){
  if(argv.includes('--demo')){console.log('独立演示模式 · 仅限虚构身份，未启用校管接口');return {demo:true}}
@@ -46,7 +48,7 @@ export function schoolAPI({codes=newCodes(),profile,apply,view,explain,request})
    checkInput(campuses.has(d.schoolId),'学校不存在')
    if(a==='adminLogin'){
     checkInput(!session.studentIds.size,'请另开管理端会话',403)
-    checkInput(typeof codes[d.schoolId]==='string'&&codes[d.schoolId].length>=8&&equal(d.code,codes[d.schoolId]),'学校或管理员口令不正确',403)
+    checkInput(typeof codes[d.schoolId]==='string'&&codes[d.schoolId].length>=(process.env.ADMIN_CODE?1:8)&&equal(d.code,codes[d.schoolId]),'学校或管理员口令不正确',403)
    }
    session.threadId=undefined;session.schoolId=d.schoolId;session.admin=a==='adminLogin'
    token=rotate(session,token)
