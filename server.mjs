@@ -1,0 +1,229 @@
+import {activityData,activity} from './activities.mjs'
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {randomUUID} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+import {fields,habits,interests,check,roomPeople,plan,seed,summary,rank,validate,preview} from './engine.mjs'
+const files={'/open.js':'open.js','/':'index.html','/index.html':'index.html','/style.css':'style.css','/ui.js':'ui.js','/scene.js':'scene.js','/vendor/three.module.js':'vendor/three.module.js','/vendor/three.core.js':'vendor/three.core.js','/campus.jpg':'campus.jpg','/mark.svg':'mark.svg'}
+const mime={html:'text/html',js:'text/javascript',css:'text/css',jpg:'image/jpeg',svg:'image/svg+xml'}
+const fail=msg=>{throw new Error(msg)}
+function assert(cond,msg='请求数据不正确'){if(!cond)fail(msg)}
+const text=(x,len=100)=>{assert(typeof x==='string'&&x.trim().length<=len);return x.trim()}
+const opts=(v,choices)=>{assert(Array.isArray(v)&&v.length<=choices.length&&v.every(x=>choices.includes(x)));return [...new Set(v)]}
+function profile(p,d){
+ for(const [k,vals] of Object.entries(fields)){assert(vals.includes(d[k]));p[k]=d[k]}
+ for(const k of ['does','avoid','mind','likes'])p[k]=opts(d[k],k==='likes'?interests:habits)
+ assert(!p.avoid.some(x=>p.mind.includes(x)),'同一项不能既是强禁区又是介意项')
+ p.intro=text(d.intro,72);p.visible=!!d.visible
+}
+function join(s,p,id){
+ const r=s.rooms[id];assert(r,'房间不存在')
+ assert(p.room!==id,'已在本寝室')
+ const why=check(p,r,roomPeople(s,r))
+ if(why)fail(why+'，请换一间试试')
+ if(p.room)leave(s,p)
+ p.room=id;p.mode='A';p.listed=false;r.ids.push(p.id)
+}
+function leave(s,p){
+ const old=s.rooms[p.room]
+ if(old){
+  old.ids=old.ids.filter(id=>id!==p.id)
+  for(const c of s.chats)if(c.room===old.id){
+    c.members=c.members.filter(id=>id!==p.id);c.grants=c.grants.filter(id=>id!==p.id)
+  }
+ }
+ p.room=null
+}
+function canChat(s,p,c){
+ return c.applicant===p.id||c.members.includes(p.id)&&p.room===c.room
+}
+function apply(s,p,a,d){
+ const r=s.rooms[d.id]
+ if(a==='reset')return seed()
+ if(a==='setup'){
+   assert([4,6].includes(d.cap)&&[4,6,8].includes(d.perFloor))
+   const next=seed(d.cap,d.perFloor,!!d.tight)
+   next.config.cross=!!d.cross;next.config.single=!!d.single
+   return next
+ }
+ if(a==='pet'){assert([0,1,2,3,4].includes(d.n));p.pet=d.n;return s}
+ if(activity(s,p,d))return s
+ const ongoing=s.chats.find(c=>c.id===d.chat&&c.move)
+ assert(!s.closed||(ongoing&&['send','permit','ask'].includes(a))||['share','unshare'].includes(a),'本轮选房已截止')
+ switch(a){
+  case 'settings':
+    s.config.cross=!!d.cross;s.config.single=!!d.single
+    assert([0,1,5,10,30,60].includes(d.minutes))
+    s.config.endAt=d.minutes?Date.now()+d.minutes*60000:0;break
+  case 'finish':return plan(s)
+  case 'save':
+    profile(p,d)
+    if(p.room)assert(!check(p,s.rooms[p.room],roomPeople(s,s.rooms[p.room]).filter(x=>x!==p)),'与当前寝室有强禁区冲突，请先退房再修改')
+    break
+  case 'unshare':p.shared=[];break
+  case 'share':{
+    const peer=s.people[d.id]
+    assert(peer&&peer!==p&&s.chats.some(c=>canChat(s,p,c)&&canChat(s,peer,c)),'仅可向会话中的同学分享')
+    p.shared=d.on?[...new Set([...p.shared,peer.id])]:p.shared.filter(id=>id!==peer.id)
+    break
+  }
+  case 'list':
+    assert(!p.room,'入住后不能发布招募名片');p.listed=!!d.on;break
+  case 'mode':
+    assert(['A','B'].includes(d.mode))
+    if(d.mode==='B')leave(s,p)
+    p.mode=d.mode;break
+  case 'join':
+    assert(d.agree===true,'请先确认入住说明')
+    join(s,p,d.id);break
+  case 'chat':{
+    const applicant=d.person?s.people[d.person]:p
+    assert(r&&r.ids.length&&r.ids.length<r.cap&&applicant&&applicant.building===r.building&&applicant.sex===r.sex&&applicant.room!==r.id,'暂不能发起协商')
+    if(d.person)assert(p.room===r.id&&applicant.listed&&!applicant.room,'邀请已失效')
+    const ids=r.ids.slice().sort()
+    let c=s.chats.find(c=>c.room===r.id&&c.applicant===applicant.id&&c.members.slice().sort().join()===ids.join())
+    if(!c){
+     c={id:randomUUID(),room:r.id,applicant:applicant.id,members:ids,grants:[],request:false,messages:[]};s.chats.push(c)
+    }
+    if(!c.messages.length)c.messages.push({author:p.id,body:d.person?'你好！欢迎来了解一下我们寝室。':'大家好，想了解一下你们的生活习惯。',time:Date.now()})
+    if(d.ask&&!d.person)c.request=true
+    d.open=c.id;break
+  }
+  case 'send':case 'permit':case 'ask':{
+    const c=s.chats.find(c=>c.id===d.chat)
+    assert(c&&canChat(s,p,c),'你不在这次协商中')
+    assert(s.people[c.applicant].room!==c.room,'该同学已经入住')
+    if(a==='send'){
+     const body=text(d.body,300);assert(body,'请先输入内容')
+     c.messages.push({author:p.id,body,time:Date.now()})
+    }else if(a==='ask'){assert(c.applicant===p.id);c.request=true}
+    else {
+     assert(c.members.includes(p.id)&&c.request,'需要成员授权')
+     if(!d.on&&c.move)c.draft=false
+     c.grants=d.on?[...new Set([...c.grants,p.id])]:c.grants.filter(x=>x!==p.id)
+    }
+    break
+  }
+  default:fail('操作不存在')
+ }
+ return s
+}
+const short=p=>({id:p.id,name:p.name})
+function card(p,viewer){return {...short(p),intro:p.intro,tags:p.visible||p.id===viewer.id||p.shared.includes(viewer.id)?[p.sleep+' 睡',p.clean+'打扫',p.study,p.social,...p.likes]:[]}}
+export function view(s,p,version,ai=false){
+ const chats=s.chats.filter(c=>canChat(s,p,c)).map(c=>({
+  ...c,joined:s.people[c.applicant].room===c.room,person:card(s.people[c.applicant],p),
+  members:c.members.map(id=>short(s.people[id])),
+  messages:c.messages.slice(-100).map(m=>({...m,name:s.people[m.author].name}))
+ }))
+ const search=s.closed?[]:rank(s,p).filter(q=>s.rooms[q.id].building===p.building&&q.id!==p.room)
+ const quality=search.filter(q=>!q.why&&q.match!==null).slice(0,3).map(q=>q.id)
+ const audit={total:search.length,full:search.filter(q=>q.why==='床位已满').length,blocked:search.filter(q=>q.why==='强禁区冲突').length,eligible:search.filter(q=>!q.why).length}
+ 
+ const rooms=Object.values(s.rooms).map(r=>{
+  const self=r.id===p.room
+  const visible=self||chats.some(c=>c.applicant===p.id&&c.room===r.id&&c.grants.length&&r.ids.every(id=>c.members.some(m=>m.id===id)))
+  const g=roomPeople(s,r)
+  const result=visible?summary(g):null
+  return {id:r.id,floor:r.floor,no:r.no,building:r.building,cap:r.cap,used:g.length,
+   why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],result}
+ })
+ const activities=activityData(s,p)
+ const users=[...activities.invites.map(i=>i.peer.id),...chats.flatMap(c=>[c.applicant,...c.members.map(m=>m.id)]),'lin','zhou','xu','le','mu','qin',...s.rooms['7-301'].ids,...s.rooms['7-302'].ids,...s.chats.filter(c=>c.applicant===p.id).flatMap(c=>c.members)]
+ const stats=Object.values(s.people)
+ const pools=[7,8].map(b=>{
+  const list=rooms.filter(r=>r.building===b)
+  const beds=list.reduce((n,r)=>n+r.cap,0),used=list.reduce((n,r)=>n+r.used,0)
+  const need=stats.filter(x=>x.building===b&&!x.room).length
+  return {building:b,beds,used,need,shortfall:Math.max(0,need+used-beds),partial:list.filter(r=>r.used&&r.used<r.cap).length}
+ })
+ return {version,activities,me:p,fields,habits,interests,config:s.config,closed:s.closed,rooms,chats,quality,audit,ai,
+    preview:s.closed?[]:preview(s,p),trace:s.trace?.[p.id]||null,
+    board:stats.filter(q=>q.listed&&!q.room&&q.building===p.building&&q.sex===p.sex).map(q=>card(q,p)),
+    actors:[...new Set(users)].map(id=>({...short(s.people[id]),room:s.people[id].room})),
+    pools,total:stats.length,remaining:stats.filter(q=>!q.room).length,
+    assignedB:stats.filter(q=>q.room&&q.mode==='B').length}
+}
+export async function explain(facts,request=fetch){
+ const fallback={source:'规则说明',body:facts.join('。')+'。'}
+ if(!process.env.DEEPSEEK_API_KEY||!facts.length||facts.some(x=>x.includes('未公开偏好')||x.includes('暂时没有其他室友')))return fallback
+ try{
+  const res=await request('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},
+   signal:AbortSignal.timeout(9500),body:JSON.stringify({model:process.env.DEEPSEEK_MODEL||'deepseek-v4-flash',messages:[
+    {role:'system',content:'你是新生寝室助手。只按提供的事实写两句简短温暖的中文匹配说明。不要添加人名、编号、兴趣、数值、隐私或虚构事实。只返回正文，不要 Markdown。'},
+    {role:'user',content:JSON.stringify(facts)}],stream:false,thinking:{type:'disabled'},max_tokens:320,temperature:0.2})})
+  const body=(await res.json()).choices?.[0]?.message?.content?.trim()
+  if(res.ok&&body&&body.length<=180&&!/[<>]|https?:|\d{3}/.test(body))return {source:'DeepSeek · AI 说明',body}
+ }catch{}
+ return {...fallback,source:'规则说明 · 模型暂不可用'}
+}
+export function app(){
+ let state=seed(),version=1
+ const sessions=new Map(),inflight=new Set()
+ function tick(){
+  if(!state.closed&&state.config.endAt&&Date.now()>=state.config.endAt){state=plan(state);version++}
+ }
+ return createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'")
+  const send=(status,o)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(o))}
+  try{
+    const host=req.headers.host
+    assert(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host),'仅限本机')
+    if(req.headers.origin)assert(req.headers.origin==='http://'+host,'跨站访问被拒绝')
+    const path=req.url.split('?')[0]
+    if(req.method==='GET'&&Object.hasOwn(files,path)){
+      const file=files[path],data=await readFile(new URL(file,import.meta.url))
+      if(file==='mark.svg'||file.startsWith('vendor/'))res.setHeader('Cache-Control','private, max-age=3600')
+      res.writeHead(200,{'Content-Type':mime[file.split('.').at(-1)]+'; charset=utf-8'});return res.end(data)
+    }
+    if(req.method!=='POST'||path!=='/api')return send(404,{error:'未找到'})
+    assert(req.headers['content-type']==='application/json')
+    let raw='';req.setEncoding('utf8');for await(const c of req){raw+=c;assert(raw.length<=16000)}
+    const d=JSON.parse(raw),a=d.action
+    tick()
+    if(sessions.size>512)sessions.delete(sessions.keys().next().value)
+    let token=req.headers['x-session'],who=sessions.get(token)
+    if(a==='start'){
+      if(!who){token=randomUUID();sessions.set(token,'lin');who='lin'}
+    }else if(!who)return send(401,{error:'演示会话已过期'})
+    let p=state.people[who]||state.people.lin
+    if(a==='actor'){
+      assert(view(state,p,version).actors.some(x=>x.id===d.id),'不可用的演示身份')
+      p=state.people[d.id];sessions.set(token,p.id)
+    }else if(a==='explain'){
+      assert(p.room&&d.actor===p.id&&state.closed&&d.v===version,'请先完成分配')
+      assert(!inflight.has(token),'正在生成')
+      inflight.add(token)
+      const before=version
+      try{
+        const result=await explain(summary(roomPeople(state,state.rooms[p.room])).facts)
+        assert(version===before&&sessions.get(token)===p.id,'本轮已变更')
+        return send(200,result)
+      }finally{inflight.delete(token)}
+    }else if(a==='sync'&&d.v===version&&d.actor===p.id)return send(200,{same:true})
+    else if(!['start','sync'].includes(a)){
+      assert(d.actor===p.id,'身份已改变，请刷新')
+      if(d.v!==version)return send(409,{error:'数据已更新，请核对余位后重试'})
+      const candidate=structuredClone(state)
+      const next=apply(candidate,candidate.people[p.id],a,d)
+      if(!next.closed)for(const x of Object.values(next.people)){
+        if(!x.room&&x.mode==='A'&&!Object.values(next.rooms).some(r=>r.building===x.building&&r.sex===x.sex&&r.ids.length<r.cap))x.mode='B'
+      }
+      validate(next);state=next;version++
+      if(a==='reset'||a==='setup'){
+        for(const key of sessions.keys())sessions.set(key,'lin')
+        p=state.people.lin
+      }else p=state.people[p.id]
+    }
+    return send(200,{token,open:d.open,data:view(state,p,version,!!process.env.DEEPSEEK_API_KEY)})
+  }catch(err){return send(400,{error:/^[\u4e00-\u9fa5]/.test(err.message)?err.message:'操作未完成，请检查输入'})}
+ })
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ const port=Number(process.env.PORT||7317)
+ const server=app()
+ server.on('error',err=>{console.error(err.code);process.exitCode=1})
+ server.listen(port,'127.0.0.1',()=>console.log('七号公寓  http://127.0.0.1:'+port))
+}

@@ -1,0 +1,17 @@
+.env
+.env.*
+qa/
+node_modules/
+*.log
+*.mp4
+*.webm
+*.zip
+*.key
+
+.agent/
+.agents/
+.codex/
+.DS_Store
+Thumbs.db
+*.pem
+*.pfx
