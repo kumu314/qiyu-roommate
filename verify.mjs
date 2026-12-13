@@ -3,7 +3,7 @@ import {test,before,after} from 'node:test'
 import {seed,plan,check,validate,pair,roomPeople,summary} from './engine.mjs'
 import {app,explain} from './server.mjs'
 delete process.env.DEEPSEEK_API_KEY
-const server=app()
+const server=app({demo:true})
 let url
 before(async()=>{await new Promise(done=>server.listen(0,'127.0.0.1',done));url='http://127.0.0.1:'+server.address().port})
 after(()=>server.close())

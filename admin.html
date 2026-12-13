@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eef5fa">
+<meta name="description" content="栖遇管理后台，仅限本机管理员使用。">
+<link rel="icon" href="/mark.svg">
+<title>栖遇 · 管理后台</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="返回栖遇学生端"><img src="/mark.svg" alt=""><span>栖遇</span></a>
+  <div class="team">栖望遇见你</div>
+  <div class="top-actions">
+    <span id="session-status" class="session-status">未登录</span>
+    <button id="logout-button" class="ghost-button" type="button" hidden>退出</button>
+  </div>
+</header>
+
+<main class="page">
+  <section id="login-view" class="login-card" aria-labelledby="login-title">
+    <div class="eyebrow">ADMIN CONSOLE</div>
+    <h1 id="login-title">管理员登录</h1>
+    <p class="muted">请选择学校并输入本次启动时生成的临时管理口令。</p>
+    <form id="login-form" class="form-stack">
+      <label>
+        <span>学校</span>
+        <select id="school-select" name="schoolId" required></select>
+      </label>
+      <label>
+        <span>管理口令</span>
+        <input id="code-input" name="code" type="password" autocomplete="off" required placeholder="输入启动窗口显示的口令">
+      </label>
+      <p id="login-error" class="form-error" role="alert" hidden></p>
+      <button class="primary-button" type="submit">进入管理后台</button>
+    </form>
+    <p class="footnote">口令仅在本机启动时有效，重启后会更新。</p>
+  </section>
+
+  <section id="dashboard-view" hidden>
+    <div class="dashboard-heading">
+      <div>
+        <div class="eyebrow">SCHOOL OPERATIONS</div>
+        <h1 id="dashboard-title">管理后台</h1>
+        <p id="dashboard-subtitle" class="muted"></p>
+      </div>
+      <div id="closed-badge" class="badge" hidden>本轮已截止</div>
+    </div>
+
+    <section class="section-block" aria-labelledby="overview-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="overview-title">床位概览</h2>
+          <p class="muted">按楼栋查看容量、已入住、待分配与缺口。</p>
+        </div>
+        <button id="refresh-button" class="secondary-button" type="button">刷新数据</button>
+      </div>
+      <div id="overview-grid" class="stat-grid"></div>
+      <div id="pool-table" class="table-wrap"></div>
+    </section>
+
+    <div class="dashboard-grid">
+      <section class="section-block" aria-labelledby="settings-title">
+        <div class="section-heading compact-heading">
+          <div>
+            <h2 id="settings-title">截止与调剂</h2>
+            <p class="muted">设置选房截止时间与自动调剂规则。</p>
+          </div>
+        </div>
+        <form id="settings-form" class="form-stack">
+          <label>
+            <span>截止时间</span>
+            <select id="minutes-select" name="minutes">
+              <option value="0">手动截止</option>
+              <option value="1">1 分钟</option>
+              <option value="5">5 分钟</option>
+              <option value="10">10 分钟</option>
+              <option value="30">30 分钟</option>
+              <option value="60">60 分钟</option>
+            </select>
+          </label>
+          <label class="check-row"><input id="cross-input" type="checkbox"><span>允许跨楼调剂</span></label>
+          <label class="check-row"><input id="single-input" type="checkbox"><span>允许单人间</span></label>
+          <button class="primary-button" type="submit">保存设置</button>
+        </form>
+        <button id="finish-button" class="danger-button" type="button">立即截止并结算</button>
+      </section>
+
+      <section class="section-block" aria-labelledby="capacity-title">
+        <div class="section-heading compact-heading">
+          <div>
+            <h2 id="capacity-title">单栋床位容量</h2>
+            <p class="muted">只能设置为 4 人间或 6 人间。</p>
+          </div>
+        </div>
+        <form id="capacity-form" class="form-stack inline-form">
+          <label>
+            <span>楼栋</span>
+            <select id="building-select" name="building" required></select>
+          </label>
+          <label>
+            <span>每间容量</span>
+            <select id="capacity-select" name="cap">
+              <option value="4">4 人</option>
+              <option value="6" selected>6 人</option>
+            </select>
+          </label>
+          <button class="primary-button" type="submit">应用容量</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="section-block" aria-labelledby="news-title">
+      <div class="section-heading compact-heading">
+        <div>
+          <h2 id="news-title">发布校闻</h2>
+          <p class="muted">公告只在当前学校的学生端展示，来源必须是 HTTPS。</p>
+        </div>
+      </div>
+      <form id="news-form" class="news-form">
+        <label>
+          <span>标题</span>
+          <input id="news-title-input" name="title" maxlength="60" required placeholder="例如：今晚选房说明会">
+        </label>
+        <label class="wide-field">
+          <span>摘要</span>
+          <textarea id="news-summary-input" name="summary" maxlength="500" rows="3" required placeholder="请输入公告摘要"></textarea>
+        </label>
+        <label class="wide-field">
+          <span>来源链接（可选）</span>
+          <input id="news-source-input" name="sourceUrl" type="url" placeholder="https://">
+        </label>
+        <button class="primary-button" type="submit">发布公告</button>
+      </form>
+      <div id="news-list" class="news-list"></div>
+    </section>
+
+    <section class="section-block" aria-labelledby="roster-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="roster-title">学生名册</h2>
+          <p class="muted">仅显示当前学校；真实姓名、学院和学号仅管理员可见。</p>
+        </div>
+        <form id="roster-form" class="search-form">
+          <input id="roster-query" type="search" placeholder="姓名 / 昵称 / 学号 / 房间">
+          <button class="secondary-button" type="submit">查询</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>昵称</th><th>真实姓名</th><th>学院</th><th>学号</th><th>楼栋</th><th>房间</th><th>来源</th></tr></thead>
+          <tbody id="roster-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button id="prev-page" class="secondary-button" type="button">上一页</button>
+        <span id="page-status">第 1 页</span>
+        <button id="next-page" class="secondary-button" type="button">下一页</button>
+      </div>
+    </section>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/admin-ui.js" defer></script>
+</body>
+</html>
