@@ -99,3 +99,23 @@ test('截止自动分配：endAt 到点经 plan 后未入住者被分配且 clos
  assert.equal(after.closed,true)
  assert.equal(after.pending.length,0)
 })
+
+test('学习地点多选：推荐事实按交集判断，也兼容老的单个字符串',()=>{
+ const s=campusState('ZTBU'),me=s.people.lin
+ me.visible=true;me.likes=['阅读'];me.study=['图书馆','自习室']
+ const peers=Object.values(s.people).filter(q=>q.id!==me.id).slice(0,4)
+ peers.forEach((q,i)=>{q.visible=true;q.likes=['阅读'];q.study=i%2?['自习室']:['宿舍']})
+ const m=matchPeers(s,me,5)
+ const shared=m.filter(x=>x.facts.some(f=>f.startsWith('共用学习地点')))
+ assert.ok(shared.length>0,'多选 study 必须能算出共用地点')
+ for(const x of shared){
+  assert.ok(!x.facts.some(f=>f.includes('宿舍')),'不该报没有交集的地点')
+  assert.ok(x.facts.every(f=>!f.includes('图书馆、自习室')),'事实只报交集，不整段回显自己')
+ }
+ // 老数据：study 存单个字符串也不能漏判
+ const legacy={...me,study:'图书馆'}
+ const other={...me,id:'legacy-x',name:'老数据',study:'图书馆',likes:['阅读'],visible:true}
+ const s2={...s,people:{...s.people,lin:legacy,'legacy-x':other}}
+ const hit=matchPeers(s2,legacy,5).find(x=>x.peerId==='legacy-x')
+ assert.ok(hit&&hit.facts.some(f=>f.includes('图书馆')),'字符串 study 应能命中图书馆')
+})
