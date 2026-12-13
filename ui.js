@@ -103,7 +103,7 @@ function ask(title,body,label,fn){
  confirmAct=fn;modal(title,'<p class="summary">'+body+'</p><div class="actions">'+btn('close','取消','soft')+btn('ok',label,'primary')+'</div>','compact')
 }
 async function api(action,data={}){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:data.v??s?.version,actor:s?.me?.id})})
+ const r=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({...data,action,v:data.v??s?.version,actor:s?.me?.id})})
  const j=await r.json()
  if(r.status===401){sessionStorage.removeItem('qiyu');location.reload()}
  if(!r.ok)throw Error(j.error)
@@ -191,7 +191,7 @@ function sidebar(){
  $('sideNav').innerHTML=navItems.map(([a,i,t])=>btn('tab',ic(i)+t+(a==='chats'&&s.chats.length?'<em>'+s.chats.length+'</em>':''),tab===a?'active':'',a)).join('')
   +btn('helper',ic('spark')+'问小栖','askBot')
   +btn('profile',ic('edit')+'个人资料','profile','profile')
- $('sideAdmin').innerHTML=s.role==='student'?'<a class="adminNav" href="/admin" target="_blank" rel="noopener">学校管理 ↗</a>':isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
+ $('sideAdmin').innerHTML=s.role==='student'?'<a class="adminNav" href="admin" target="_blank" rel="noopener">学校管理 ↗</a>':isAdmin()?btn('admin',ic('settings')+'管理端','adminNav','','aria-label="管理端"'):''
 }
 /* 社交/新闻组件需要的导航:切到指定 tab,可选打开某会话 */
 function navigate(name,id){
@@ -564,7 +564,7 @@ function onboarding(){
  const sid=schoolId(),p={sleep:'23:00',clean:'每周三次',study:'图书馆',social:'喜欢安静',likes:[],does:[],avoid:[],mind:[]}
  const schoolsHTML=schools().map(x=>'<button type="button" class="ob-school'+(x.id===sid?' chosen':'')+'" data-act="obSchool" data-v="'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small>'+e(x.campus)+'</small></button>').join('')
  $('onboard').innerHTML=`<div class="ob-card">
-  <div class="ob-head"><div class="ob-brand"><img src="/mark.svg" alt="">栖遇</div><span class="label">首次使用 · 新生建档</span>
+  <div class="ob-head"><div class="ob-brand"><img src="mark.svg" alt="">栖遇</div><span class="label">首次使用 · 新生建档</span>
    <h1>先认识你，再认识室友</h1><p class="quiet">填写的资料仅保存在本机演示环境。带 <b class="lockTag">${ic('lock',13)}仅本人与本校授权管理员可见</b> 的字段不会出现在公开名片、群聊或给小栖的输入里。</p></div>
   <form id="obForm" autocomplete="off">
    <section class="ob-sec"><h2>${ic('home',17)} 1 · 选择学校</h2><p class="quiet">不同学校的名册、房源与消息彼此隔离，首次进入各校需分别建档。</p><div class="ob-schools">${schoolsHTML}</div></section>
@@ -594,7 +594,7 @@ function onboarding(){
    </section>
    <p id="obError" role="alert" class="warning" tabindex="-1"></p>
    <button type="submit" class="primary wide ob-submit" ${s.closed?'disabled':''}>${s.closed?'本轮已截止，暂不能建档':'完成建档，进入选房大厅 '+ic('arrow',16)}</button>
-   <p class="ob-foot quiet">虚构数据 · 本机演示 · 栖望遇见你 · <a href="/admin" target="_blank" rel="noopener">进入学校管理</a></p>
+   <p class="ob-foot quiet">虚构数据 · 本机演示 · 栖望遇见你 · <a href="admin" target="_blank" rel="noopener">进入学校管理</a></p>
   </form></div>`
  updateObCard()
 }
