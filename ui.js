@@ -36,7 +36,7 @@ function bot(n=0){
  return `<svg viewBox="0 0 72 72" class="bot" aria-hidden="true"><ellipse cx="36" cy="65" rx="21" ry="3" fill="#164d44" opacity=".1"/><g transform="rotate(-7 36 36)"><path d="M36 17V9" stroke="${c}" stroke-width="3"/><circle cx="36" cy="8" r="4" fill="#ffb84d"/><rect x="4" y="28" width="64" height="18" rx="9" fill="${c}"/><rect x="20" y="41" width="32" height="21" rx="10" fill="${c}"/><rect x="10" y="14" width="52" height="39" rx="18" fill="white" stroke="#c5dad8" stroke-width="1.5"/><rect x="16" y="21" width="40" height="24" rx="12" fill="#16374a"/><path d="M26 30v6m20-6v6" stroke="#98ffe0" stroke-width="4" stroke-linecap="round"/><path d="M33 35q3 4 6 0" fill="none" stroke="#98ffe0" stroke-width="2"/><circle cx="36" cy="57" r="2" fill="white"/></g></svg>`
 }
 function face(p){return '<span class="avatar" style="--t:'+([172,21,270,202,348,42][p.name.charCodeAt(0)%6])+'">'+e(p.name.slice(-1))+'</span>'}
-let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct,matchResult=null
+let s,world,tab='lobby',f=3,b=7,room='',chat='',waiting=false,toastTimer,exp=null,fallback=false,confirmAct,matchResult=null,tagPick=''
 /* 选床：按房号记住点了第几床，仅在本机有效；提交选房时随 join 一起发给服务端。
    未选床也能选房，服务端会安排最小空床。 */
 const bedPick={}
@@ -505,7 +505,10 @@ document.addEventListener('change',ev=>{
  }
 })
 function grid(){
- const list=s.rooms.filter(r=>r.building===b&&r.floor===f)
+ const all=s.rooms.filter(r=>r.building===b&&r.floor===f)
+ const pool=[...new Set(all.flatMap(r=>r.tags||[]))].sort((a,c)=>a.localeCompare(c,'zh'))
+ if(tagPick&&!pool.includes(tagPick))tagPick=''
+ const list=tagPick?all.filter(r=>(r.tags||[]).includes(tagPick)):all
  const free=list.reduce((n,r)=>n+r.cap-r.used,0),p=my()
  const path=p.room?'已入住 '+by(p.room).no:s.closed?'待协调':p.mode==='A'?'自主选房':'系统托管'
  let note=b!==p.building?'其他楼栋可以浏览。你的分组在'+buildingShort(p.building)+'。':s.closed?(p.room?'分配已完成，来看看你的室友和匹配理由。':'没有符合硬性条件的床位，已转入待协调。'):p.room?'截止前可改选或转为托管，空位由系统补齐。':p.mode==='B'?'已加入托管池，截止后查看结果。你也可以在截止前自己选房。':'选个有空床的房间和室友聊聊，也可以交给我来匹配。'
@@ -515,12 +518,16 @@ function grid(){
      ${btn('mode',p.mode==='B'?'改为自主选房':ic('spark',15)+'交给系统托管分配','primary',p.mode==='B'?'A':'B','style="white-space:nowrap"')}
     </div>`
   :''
+ const filterBar=pool.length?`<div class="tagFilter"><span>按室友习惯筛选</span><div class="tagOpts">${btn('tagPick','全部','chip'+(tagPick?'':' on'),'')}${pool.map(t=>btn('tagPick',e(t),'chip'+(tagPick===t?' on':''),t)).join('')}</div><small>标签来自室友主动公开的信息</small></div>`:''
  return `<div class="floorHead">${heading(f+' 层房间', '<span class="label">'+path+'</span>')}
- <div class="sub">共 ${list.length} 间 <span>·</span> ${free} 个空床位</div></div>
+ <div class="sub">共 ${list.length} 间 <span>·</span> ${free} 个空床位${tagPick?' · 已筛选“'+e(tagPick)+'”':''}</div></div>
  ${modeBar}
+ ${filterBar}
  <div class="roomGrid">${list.map(r=>{
    const left=r.cap-r.used
+   const tags=(r.tags||[]).slice(0,4).map(t=>'<span>'+e(t)+'</span>').join('')
    return btn('room',`<div class="row spread"><strong>${r.no}</strong><span>${r.self?'我的':!left?'已满':'余 '+left+' 床'}</span></div>
+   ${tags?'<div class="roomTags">'+tags+'</div>':''}
    <div class="pips">${Array.from({length:r.cap},(_,i)=>'<i class="'+(i<r.used?'taken':'')+'">'+ic('bed',17)+'</i>').join('')}</div>`,'roomTile '+(r.self?'mine':left?'':'full'),r.id,'aria-label="'+r.no+' 房间"')
  }).join('')}</div>
  <div class="legend"><i></i>空床位<i></i>已占用</div>
@@ -566,7 +573,8 @@ function detail(r){
  ${bedPick[r.id]?'<p class="quiet">已选第 '+bedPick[r.id]+' 床 · 点「选择这间房」提交，或再点一次取消</p>':''}
  ${r.self&&s.closed?stepsAfter(p):''}
  ${r.self?'<div class="reason"><strong>'+ (s.closed?'已正式分配':'已选定床位')+'</strong> · '+(p.mode==='B'?'系统托管':'自主选房')+(p.bed?' · 第 '+p.bed+' 床':'')+(s.closed?'':'<p>想换床位？直接点房型图里的空床即可，立即生效。</p>')+'</div>':''}
- ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
+ ${r.mates&&r.mates.length?'<div class="mateList"><h3>已入住室友 · 公开信息</h3>'+r.mates.map(q=>'<div class="mate">'+face(q)+'<div><strong>'+e(q.name)+'</strong>'+(q.intro?'<p>'+e(q.intro)+'</p>':'')+tags(q.tags.length?q.tags:['习惯未公开'])+'</div></div>').join('')+'<small>仅展示本人主动公开的信息，不含禁区、介意项与私密行为。</small></div>':''}
+ ${r.visible?result(r)+r.occupants.map(card).join(''):r.used?'<div class="privacy">'+ic('lock',28)+'<strong>寝室详情已保护</strong><p>经在寝成员授权后可查看公开习惯与契合度。聊天与选房互相独立。</p></div>':empty('还没有人选这间房。')}
  ${canChat?'<div class="actions">'+btn('talk',ic('chat',17)+'去聊聊','soft',r.id)+(r.visible?'':btn('access','申请查看','soft',r.id))+'</div>':''}
  ${s.closed?'<p class="quiet">本轮选房已截止</p>':r.self?btn('mode','退房并改为系统托管','soft wide','B'):others?'<p class="quiet">其他楼栋仅供浏览</p>':r.why?'<p class="warning">'+whyText(r)+'</p>':btn('choose',ic('door')+(p.room?'改选这间房':'选择这间房'),'primary wide',r.id)}
  ${r.self&&s.closed?btn('helper',ic('spark')+'找搭子或申请换寝','soft wide'):''}
@@ -843,6 +851,7 @@ document.addEventListener('click',event=>{
   case 'askBot':campusHelper();return
   case 'admin':tab='admin';room='';chat='';break
   case 'room':lobby(v);break
+  case 'tagPick':tagPick=v;room='';break
   case 'bed':{
    // data-v 形如 "7-301:3"：房号 + 床号。未入住时只记在本机，选房时一起提交；
    // 已在本寝室时点空床即为换床，直接提交（只改床号，不换房、不释放房位）。

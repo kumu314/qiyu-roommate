@@ -171,6 +171,39 @@ function card(p,viewer){
   :[]
  return {...short(p),intro:p.intro,tags}
 }
+// 房间公开标签：只由本人主动公开的字段派生。禁区 avoid/mind、私密行为 does、
+// 以及 visible=false 的成员一律不参与，避免从列表页推断他人隐私。
+const tagRules=[
+ ['早睡',p=>['22:30','23:00'].includes(p.sleep)],
+ ['作息规律',p=>p.sleep==='23:30'],
+ ['夜猫子',p=>['00:00','00:30','01:00'].includes(p.sleep)],
+ ['讲卫生',p=>p.clean==='每天'],
+ ['常打扫',p=>['每天','每周三次'].includes(p.clean)],
+ ['爱安静',p=>p.social==='喜欢安静'],
+ ['好相处',p=>p.social==='随和'],
+ ['爱热闹',p=>p.social==='喜欢热闹'],
+ ['泡图书馆',p=>p.study==='图书馆'],
+ ['自习党',p=>p.study==='自习室']
+]
+function publicTags(p){
+ if(p.visible===false)return []
+ const out=tagRules.filter(([,f])=>f(p)).map(([t])=>t)
+ for(const like of p.likes||[])if(!out.includes(like))out.push(like)
+ return out.slice(0,6)
+}
+// 房间标签按「对当前查看者确实公开」的成员统计，取出现次数最多的若干个。
+function roomTags(g,viewer){
+ const count=new Map()
+ for(const q of g){
+  if(!(q.visible||q.id===viewer.id||q.shared.includes(viewer.id)))continue
+  for(const t of publicTags(q))count.set(t,(count.get(t)||0)+1)
+ }
+ return [...count].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,6).map(x=>x[0])
+}
+function publicMates(g,viewer){
+ return g.filter(q=>q.visible||q.id===viewer.id||q.shared.includes(viewer.id))
+  .map(q=>({...short(q),intro:q.intro||'',tags:publicTags(q)}))
+}
 export function view(s,p,version,ai=false,demo=true,threadId){
  const chats=s.chats.filter(c=>canChat(s,p,c)).map(c=>({
   ...c,joined:s.people[c.applicant].room===c.room,person:card(s.people[c.applicant],p),
@@ -189,7 +222,8 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   return {id:r.id,floor:r.floor,no:r.no,building:r.building,cap:r.cap,used:g.length,
    /* 床位明细：只给床号是否被占、是否本人，不带姓名，供六床示意点击选床。 */
    beds:Array.from({length:r.cap},(_,i)=>({n:i+1,taken:usedBeds(s,r).has(i+1),mine:p.bed===i+1})),
-   why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],result}
+   why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],
+   tags:roomTags(g,p),mates:publicMates(g,p),result}
  })
  const activities=activityData(s,p)
  const social=socialView(s,p,{tab:'all'})
