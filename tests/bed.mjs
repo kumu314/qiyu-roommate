@@ -73,6 +73,8 @@ test('入住后换到空床：床号变更，房内已占床数不变',async()=>
  assert.equal(room().beds.filter(b=>b.taken).length,used,'换床不改变入住人数')
  assert.equal(room().beds.find(b=>b.n===target.n).mine,true,'目标床应标记为本人')
  assert.equal(a.s.me.room,r.id,'换床不换房')
+ assert.deepEqual(a.s.rooms.filter(x=>x.beds.some(b=>b.mine)).map(x=>x.id),[r.id],
+   '其他房间的同号床位不属于本人')
 })
 
 test('目标床被占时拒绝，并保持原床号',async()=>{
