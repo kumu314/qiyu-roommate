@@ -221,7 +221,7 @@ export function view(s,p,version,ai=false,demo=true,threadId){
   const result=visible?summary(g):null
   return {id:r.id,floor:r.floor,no:r.no,building:r.building,cap:r.cap,used:g.length,
    /* 床位明细：只给床号是否被占、是否本人，不带姓名，供六床示意点击选床。 */
-   beds:Array.from({length:r.cap},(_,i)=>({n:i+1,taken:usedBeds(s,r).has(i+1),mine:p.bed===i+1})),
+   beds:Array.from({length:r.cap},(_,i)=>({n:i+1,taken:usedBeds(s,r).has(i+1),mine:self&&p.bed===i+1})),
    why:self?'':check(p,r,g),self,visible,occupants:visible?g.map(q=>card(q,p)):[],
    tags:roomTags(g,p),mates:publicMates(g,p),result}
  })
